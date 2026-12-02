@@ -432,9 +432,11 @@
     <p class="impresszum">Készítette: Nagy Benedek · <a href="mailto:info@nbsailing.hu">info@nbsailing.hu</a> · <a href="https://nbsailing.hu" target="_blank" rel="noopener">nbsailing.hu</a></p>
   </footer>
   <script>
-    // MEANDER (HungaroMet nowcast) Worker címe. Üres = kikapcsolva (az útvonaltervező pontosan a régi módon működik).
-    // A Worker élesítése után ide kerül a meander.json URL-je.
-    window.BR_MEANDER_URL = window.BR_MEANDER_URL || '';
+    // MEANDER (HungaroMet nowcast) Worker. Ha a tesztek vagy egy előnézet már beállította
+    // (akár üresre), azt nem írjuk felül. Üres = kikapcsolva.
+    if (typeof window.BR_MEANDER_URL !== 'string') {
+      window.BR_MEANDER_URL = 'https://br-meander.4g6gh9h496.workers.dev/meander.json';
+    }
   </script>
   <script src="js/marks.js"></script>
   <script src="js/wind-field.js"></script>
@@ -1356,7 +1358,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     // --- MEANDER (HungaroMet nowcast), NSC-14 ---
-    // BR_MEANDER_URL üres (alapértelmezés) -> meanderProvider null, minden a régi.
+    // BR_MEANDER_URL üres -> meanderProvider null, minden a régi (kill switch / teszt).
     let meanderProvider = null;
     let meanderLoadedAt = 0;
     const MEANDER_REFRESH_MS = 5 * 60000;
