@@ -331,6 +331,18 @@
       <label class="chk"><input type="checkbox" name="fcModel" value="geosphere_seamless" data-label="AROME GeoSphere" data-color="#f59e0b"> <span class="swatch" style="background:#f59e0b"></span>AROME GeoSphere (~2.5 km, ~3 nap)</label>
       <label class="chk"><input type="checkbox" name="fcModel" value="gfs_seamless" data-label="GFS" data-color="#a855f7"> <span class="swatch" style="background:#a855f7"></span>GFS (~10 nap)</label>
       <label class="chk"><input type="checkbox" id="useNowcast" data-label="met.hu mérés" data-color="#94a3b8" checked> <span class="swatch" style="background:#94a3b8"></span>met.hu mérés (csak azonnali indulásnál)</label>
+      <label class="chk" title="HungaroMet MEANDER nowcast, on its own (0–2 h)"><input type="checkbox" id="useMeander" data-label="MEANDER" data-color="#10b981" disabled> <span class="swatch" style="background:#10b981"></span>MEANDER önállóan (HungaroMet nowcast, 0–2 óra) / MEANDER on its own</label>
+      <div class="row" style="margin-top:8px;">
+        <div>
+          <label for="nowcastMode">Indulási szél az előrejelzés elején / Wind at the start of the forecast</label>
+          <select id="nowcastMode" title="What is blended into the forecast models at the start">
+            <option value="station" selected>met.hu mérés keverése (mostani működés) / Measured station wind</option>
+            <option value="meander" disabled>MEANDER keverése a modellekbe / MEANDER blended in</option>
+            <option value="none">Semmi, csak a modell / Nothing, pure forecast model</option>
+          </select>
+          <div class="status" id="meanderHint"></div>
+        </div>
+      </div>
       <div class="row" style="margin-top:8px;">
         <div>
           <label>met.hu keverés az előrejelzésbe: <span id="blendVal">2.0</span> óra</label>
@@ -399,7 +411,13 @@
     <p class="credit">Látogatottságmérés: Cloudflare Web Analytics, sütik nélkül, egyéni követés nélkül. <a href="adatkezeles.html#meres">Kikapcsolható</a>.</p>
     <p class="impresszum">Készítette: Nagy Benedek · <a href="mailto:info@nbsailing.hu">info@nbsailing.hu</a> · <a href="https://nbsailing.hu" target="_blank" rel="noopener">nbsailing.hu</a></p>
   </footer>
+  <script>
+    // MEANDER (HungaroMet nowcast) Worker címe. Üres = kikapcsolva (az útvonaltervező pontosan a régi módon működik).
+    // A Worker élesítése után ide kerül a meander.json URL-je.
+    window.BR_MEANDER_URL = window.BR_MEANDER_URL || '';
+  </script>
   <script src="js/marks.js"></script>
+  <script src="js/wind-field.js"></script>
   <script>
     const WORKER_URL = "https://balaton-szel-odp.4g6gh9h496.workers.dev";
 
@@ -1288,22 +1306,164 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       };
     }
 
-    function getWindAt(lat, lon, tms) {
+    // Forrás-súlyok a szélhez (obs / fc / default): a getWindAt minden visszatérő értékén ott van
+    // (srcW + domináns src), hogy az útvonal szakaszonként megjeleníthesse, honnan jött a szél (NSC-15).
+    function withSrc(w, srcW) {
+      w.srcW = srcW;
+      w.src = BalatonWindField.dominantSource(srcW);
+      return w;
+    }
+
+    // Az eddigi logika, változatlanul: mérés -> előrejelzés keverés.
+    // opts.noObs: a mérést nem keverjük be (csak ha van előrejelzés; a tiszta "met.hu mérés" útvonalnál marad).
+    function getWindAtBase(lat, lon, tms, opts) {
       const startMs = window._routeStartMs || Date.now();
       const allowObs = window._allowObs !== false;
       const blendH = (window._blendHours != null) ? window._blendHours : 2;
       const hasObs = allowObs && Object.keys(allStations).length > 0;
-      const obs = hasObs ? getInterpolatedWind(lat, lon) : null;
       const fc = getForecastOnly(lat, lon, tms);
+      const useObs = hasObs && !(opts && opts.noObs && fc);
+      const obs = useObs ? getInterpolatedWind(lat, lon) : null;
       if (obs && fc) {
-        if (blendH <= 0) return fc;
+        if (blendH <= 0) return withSrc(fc, { fc: 1 });
         const hours = Math.max(0, (tms - startMs) / 3600000);
         const wObs = Math.max(0, 1 - hours / blendH);
-        return blendWind(obs, fc, wObs);
+        return withSrc(blendWind(obs, fc, wObs), { obs: wObs, fc: 1 - wObs });
       }
-      if (obs) return obs;
-      if (fc) return fc;
-      return { dir: 225, spd: 6 };
+      if (obs) return withSrc(obs, { obs: 1 });
+      if (fc) return withSrc(fc, { fc: 1 });
+      return withSrc({ dir: 225, spd: 6 }, { 'default': 1 });
+    }
+
+    // --- MEANDER (HungaroMet nowcast), NSC-14 ---
+    // BR_MEANDER_URL üres (alapértelmezés) -> meanderProvider null, minden a régi.
+    let meanderProvider = null;
+    let meanderLoadedAt = 0;
+    const MEANDER_REFRESH_MS = 5 * 60000;
+
+    // "Indulási" szélforrás módja (egyetlen beállítás), a vezérlő értéke (#nowcastMode) vagy tesztből állítva:
+    //   'station' (alap): a mért állomásszél keveredik az előrejelzésbe (a mostani működés)
+    //   'meander'        : t0-nál a mérés, utána a MEANDER érvényességi ablakában a MEANDER, utána az előrejelzés
+    //   'none'           : semmi nem keveredik, tiszta előrejelzési modell
+    function getNowcastMode() {
+      const m = window._nowcastMode;
+      return (m === 'meander' || m === 'none') ? m : 'station';
+    }
+
+    // A MEANDER lefedettsége, ha használható (betöltve, nem elavult), különben null.
+    function meanderCoverageNow() {
+      if (!meanderProvider) return null;
+      return BalatonWindField.meanderCoverage(meanderProvider, Date.now());
+    }
+
+    function getWindAt(lat, lon, tms) {
+      // Önálló MEANDER-útvonal ("MEANDER" forrás): tiszta MEANDER az ablakában, az ablak végén az utolsó
+      // időlépés marad (az útvonal horizontja eddig tart); lefedettségen kívüli pont: a régi logika.
+      if (window._meanderOnly) {
+        const mc = meanderCoverageNow();
+        if (mc) {
+          const m = meanderProvider.getWindAt(lat, lon, Math.min(Math.max(tms, mc.from), mc.until));
+          if (m) return withSrc({ spd: m.spd, dir: m.dir }, { meander: 1 });
+        }
+        return getWindAtBase(lat, lon, tms);
+      }
+      const mode = getNowcastMode();
+      if (mode === 'station' || !activeForecast) return getWindAtBase(lat, lon, tms);
+      if (mode === 'none') return getWindAtBase(lat, lon, tms, { noObs: true });
+      // mode === 'meander'
+      const cover = meanderCoverageNow();
+      if (!cover) return getWindAtBase(lat, lon, tms); // nincs/elavult MEANDER: pontosan a régi működés
+      // Ahol a MEANDER érvényes, az asszimilálja a méréseket: a mérés csak a t0-horgony; az ablakon túl
+      // tiszta előrejelzés (nem keveredik vissza a mérés).
+      const fcBase = getWindAtBase(lat, lon, tms, { noObs: true });
+      const m = meanderProvider.getWindAt(lat, lon, tms);
+      if (!m) return fcBase; // a pont/idő a MEANDER lefedettségén kívül van
+      const startMs = window._routeStartMs || Date.now();
+      const blendH = (window._blendHours != null) ? window._blendHours : 2;
+      const anchorH = (window._meanderBlendHours != null) ? window._meanderBlendHours : BalatonWindField.DEFAULT_ANCHOR_HOURS;
+      const hasObs = window._allowObs !== false && Object.keys(allStations).length > 0;
+      // blendH <= 0 = a mérés ki, mint eddig.
+      const hours = Math.max(0, (tms - startMs) / 3600000);
+      const effAnchor = Math.min(blendH, anchorH);
+      const obs = (hasObs && blendH > 0 && effAnchor > 0 && hours < effAnchor) ? getInterpolatedWind(lat, lon) : null;
+      return BalatonWindField.composeMeanderWind({
+        m: { spd: m.spd, dir: m.dir }, cover: cover, tms: tms, startMs: startMs,
+        obs: obs, base: fcBase,
+        anchorHours: effAnchor,
+        edgeHours: (window._meanderEdgeHours != null) ? window._meanderEdgeHours : BalatonWindField.DEFAULT_EDGE_HOURS
+      });
+    }
+
+    async function loadMeander() {
+      // Kill switch: csak akkor használjuk, ha BR_MEANDER_URL be van állítva ÉS az érkező JSON érvényes.
+      const url = (window.BR_MEANDER_URL || '').trim();
+      if (!url || !window.BalatonWindField) { meanderProvider = null; updateMeanderControls(); return false; }
+      try {
+        if (!meanderProvider) meanderProvider = BalatonWindField.createMeanderProvider({ url: url });
+        await meanderProvider.load();
+        meanderLoadedAt = Date.now();
+        updateMeanderControls();
+        return true;
+      } catch (e) {
+        // A Worker kikapcsolta (503 / disabled): azonnal és csendben vissza a mostani működésre,
+        // a korábban betöltött adatot is eldobjuk.
+        const off = e && (e.disabled === true || e.status === 503);
+        if (off || (meanderProvider && !meanderProvider.isLoaded())) meanderProvider = null;
+        // Egyéb hiba (hálózat, érvénytelen JSON): a korábbi, még nem elavult adat marad (a 90 perces
+        // elavulás-védelem érvényes), különben a régi logika.
+        if (!off && window.console && console.debug) console.debug('MEANDER nem frissíthető:', e && e.message ? e.message : e);
+        updateMeanderControls();
+        return false;
+      }
+    }
+
+    // NSC-15 felirathoz: forrásmegjelölés + jogi nyilatkozat + futás (null, ha a MEANDER nincs használatban).
+    function getMeanderInfo() {
+      if (!meanderProvider || !meanderProvider.isLoaded()) return null;
+      const cov = meanderProvider.coverage();
+      return {
+        attribution: meanderProvider.attribution(),
+        disclaimer: meanderProvider.disclaimer(),
+        runId: cov && cov.runId, run: cov && cov.run,
+        usable: !!meanderCoverageNow()
+      };
+    }
+
+    // A MEANDER-függő vezérlők állapota: szürkék/tiltottak, ha nincs BR_MEANDER_URL vagy az adat nem használható.
+    function updateMeanderControls() {
+      const usable = !!meanderCoverageNow();
+      const sel = document.getElementById('nowcastMode');
+      if (sel) {
+        const opt = sel.querySelector('option[value="meander"]');
+        if (opt) opt.disabled = !usable;
+        if (!usable && sel.value === 'meander') sel.value = 'station';
+      }
+      const cb = document.getElementById('useMeander');
+      if (cb) {
+        cb.disabled = !usable;
+        if (!usable) cb.checked = false;
+        const lab = cb.closest('label');
+        if (lab) lab.style.opacity = usable ? '' : '0.45';
+      }
+      const hint = document.getElementById('meanderHint');
+      if (hint) hint.textContent = usable ? '' : ((window.BR_MEANDER_URL || '').trim()
+        ? 'A MEANDER most nem elérhető (nincs érvényes, friss adat). / MEANDER currently unavailable.'
+        : 'A MEANDER még nincs bekapcsolva. / MEANDER is not enabled yet.');
+    }
+
+    // Útvonalszámítás előtt: ha a MEANDER be van kapcsolva és az adat 5 percnél régebbi, frissítjük (nem blokkolunk hibán).
+    async function ensureMeanderFresh() {
+      if (!(window.BR_MEANDER_URL || '').trim()) return;
+      if (meanderProvider && meanderProvider.isLoaded() && Date.now() - meanderLoadedAt < MEANDER_REFRESH_MS) return;
+      await loadMeander();
+    }
+
+    // A "keverés" összefoglaló sor az eredmény alatt (a választott indulási szélforrás szerint).
+    function nowcastNote() {
+      const mode = getNowcastMode();
+      if (mode === 'none') return 'Csak előrejelzési modell, semmi nem keveredik.';
+      if (mode === 'meander' && meanderCoverageNow()) return 'Indulás: mérés → MEANDER (0–2 óra) → modell.';
+      return window._allowObs ? ('met.hu keverés 0–' + window._blendHours.toFixed(2) + ' óra.') : 'Csak előrejelzés (met.hu ki).';
     }
 
     function windSourceLabel() {
@@ -1405,7 +1565,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       // Időhorizont: max 36 óra, de nem tovább, mint ameddig az előrejelzés tart
       // (azon túl a getWindAt kitalált 225°/6 kt szelet adna).
       let maxH = 36;
-      const fcUntil = activeForecast ? forecastUntil(activeForecast) : null;
+      const mdrCov = window._meanderOnly ? meanderCoverageNow() : null;
+      const fcUntil = activeForecast ? forecastUntil(activeForecast) : (mdrCov ? mdrCov.until : null);
       if (fcUntil) maxH = Math.max(1, Math.min(maxH, (fcUntil - now) / 3600000));
       const maxSteps = 2000;
       const visited = new Map();
@@ -1539,8 +1700,15 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       for (let i = 1; i < path.length; i++) {
         totalNM += haversineNM(path[i-1][0], path[i-1][1], path[i][0], path[i][1]);
       }
+      // Szakaszonkénti szélforrás (NSC-15 feliratozáshoz): a szakasz kezdőpontjának ideje, szele és forrása.
+      const windSegments = [];
+      for (let i = 0; i + 1 < path.length; i++) {
+        const ts = rawT.has(path[i]) ? rawT.get(path[i]) : 0;
+        const ws = getWindAt(path[i][0], path[i][1], now + ts * 3600000);
+        windSegments.push({ i, t: ts, spd: ws.spd, dir: ws.dir, src: ws.src, srcW: ws.srcW });
+      }
       return {
-        path, totalNM, totalTime: hit ? hit.t : 0, ok: reached,
+        path, totalNM, totalTime: hit ? hit.t : 0, ok: reached, windSegments,
         partial: !reached, distLeftNM, horizonH: maxH,
         nodes: visited.size, isos: Math.max(1, Math.round((hit ? hit.t : 0) * 2))
       };
@@ -1631,7 +1799,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         mk.bindTooltip(r.label + (arrived ? ' • cél' : ''), { permanent: false });
         playheadMarkers.push(mk);
         activeForecast = r.fc || null;
-        const hasWindData = !!(r.fc || (typeof allStations === 'object' && Object.keys(allStations).length > 0));
+        window._meanderOnly = !!r.meanderOnly;
+        const hasWindData = !!(r.fc || r.meanderOnly || (typeof allStations === 'object' && Object.keys(allStations).length > 0));
         if (!hasWindData) {
           bits.push('<tr>' +
             '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label +
@@ -1658,6 +1827,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         '</tr>');
       }
       activeForecast = prevFc;
+      window._meanderOnly = false;
       document.getElementById('scrubBoats').innerHTML =
         '<div style="overflow-x:auto"><table class="wind-table" style="margin-top:6px">' +
         '<thead><tr>' +
@@ -1697,6 +1867,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       window._routeStartMs = getRouteStartMs();
       window._allowObs = document.getElementById('departNow').checked;
       window._blendHours = getBlendHours();
+      await ensureMeanderFresh();
+      updateMeanderControls();
+      window._nowcastMode = (document.getElementById('nowcastMode') || {}).value || 'station';
       const hasObs = Object.keys(allStations).length > 0;
       const useNow = window._allowObs && document.getElementById('useNowcast') && document.getElementById('useNowcast').checked;
       const checkedModels = selectedModelInputs();
@@ -1705,8 +1878,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         tell('A kijelölt modellek nincsenek letöltve:\n' + missingDl.map(i => i.dataset.label || i.value).join(', ') + '\n\nNyomd meg: Kijelölt modellek letöltése.');
         return;
       }
-      if (!checkedModels.length && !useNow) {
-        tell('Jelölj ki legalább egy előrejelzést, vagy a met.hu mérést.');
+      const useMdr = !!(document.getElementById('useMeander') && document.getElementById('useMeander').checked && meanderCoverageNow());
+      if (!checkedModels.length && !useNow && !useMdr) {
+        tell('Jelölj ki legalább egy előrejelzést, a met.hu mérést vagy a MEANDER-t.');
         return;
       }
       const modelJobs = checkedModels.map(inp => ({
@@ -1725,12 +1899,22 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           fc: null,
         });
       }
+      if (useMdr) {
+        const mc = meanderCoverageNow();
+        jobs.push({ id: 'meander', label: 'MEANDER', color: '#10b981', fc: null, meanderOnly: true, cover: mc });
+      }
       for (let i = 0; i < modelJobs.length; i++) jobs.push(modelJobs[i]);
       const skipped = [];
       const startMs = window._routeStartMs;
       const usable = [];
       for (let i = 0; i < jobs.length; i++) {
         const job = jobs[i];
+        if (job.meanderOnly) {
+          // Az indulásnak a MEANDER ablakán belül kell lennie (legalább 1 perc maradjon belőle).
+          if (startMs < job.cover.from || startMs > job.cover.until - 60000) skipped.push(job.label + ' (csak ' + fmtShort(job.cover.from) + '–' + fmtShort(job.cover.until) + ')');
+          else usable.push(job);
+          continue;
+        }
         if (!job.fc) { usable.push(job); continue; }
         const cov = coverageOf(job.fc);
         const until = cov ? cov.until : job.fc.until;
@@ -1778,14 +1962,15 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         status.innerHTML = job.label + ' számolása (' + (i+1) + '/' + jobs.length + ')...';
         await new Promise(r => setTimeout(r, 40));
         activeForecast = job.fc;
+        window._meanderOnly = !!job.meanderOnly;
         const t0 = performance.now();
         const drawIso = one;
         const res = isochroneRoute(currentPos, target, polar, drawIso);
         const ms = Math.round(performance.now() - t0);
         const w0 = getWindAt(currentPos.lat, currentPos.lon, window._routeStartMs);
         const cov = coverageOf(job.fc);
-        const until = cov ? cov.until : (job.fc && job.fc.until);
-        const from = cov ? cov.from : (job.fc && job.fc.from);
+        const until = cov ? cov.until : ((job.fc && job.fc.until) || (job.cover && job.cover.until));
+        const from = cov ? cov.from : ((job.fc && job.fc.from) || (job.cover && job.cover.from));
         const startMs = window._routeStartMs;
         const clamped = !!(until && (startMs > until - 60000 || (w0 && w0.clamped)));
         const line = L.polyline(res.path, { color: job.color, weight: one ? 5 : 4, opacity: 0.92 }).addTo(map);
@@ -1808,11 +1993,13 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           clamped,
           until,
           from,
-          run: job.fc ? (job.fc.runLabel || '') : (window._obsUpdated ? fmtShort(Date.parse(window._obsUpdated)) : 'most'),
-          fc: job.fc || null
+          run: job.fc ? (job.fc.runLabel || '') : job.meanderOnly ? (job.cover.run ? fmtRunUtc(job.cover.runMs) : '') : (window._obsUpdated ? fmtShort(Date.parse(window._obsUpdated)) : 'most'),
+          fc: job.fc || null,
+          meanderOnly: !!job.meanderOnly
         });
       }
 
+      window._meanderOnly = false;
       targetMarker = L.marker([target.lat, target.lon]).addTo(map)
         .bindPopup(`<b>${target.name}</b>`).openPopup();
       const allPts = [];
@@ -1846,7 +2033,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         </table>
         <span style="font-size:0.8rem;opacity:0.85;">
           ${one ? 'Isochrone görbék. ' : ''}
-          ${window._allowObs ? ('met.hu keverés 0–' + window._blendHours.toFixed(2) + ' óra.') : 'Csak előrejelzés (met.hu ki).'}
+          ${nowcastNote()}
         </span>
         ${skipped.length ? ('<div class="warn">Kihagyva (nincs adat az indulásra): ' + skipped.join('; ') + '.</div>') : ''}
         ${clampedRows.length ? ('<div class="warn">Sárga: az indulás (' + startLabel + ') kívül esik a modellből. ' + clampedRows.map(r => r.label + ' csak ' + fmtShort(r.until) + '-ig tart').join('; ') + '.</div>') : ''}
@@ -1910,7 +2097,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
 
-    const SHARE_KEYS = ['from', 'to', 'boat', 't', 'mix', 'm', 'nc', 'r'];
+    const SHARE_KEYS = ['from', 'to', 'boat', 't', 'mix', 'm', 'nc', 'nm', 'r'];
     window.SHARE_KEYS = SHARE_KEYS;
     const MODEL_ALIAS = {
       icon_d2: 'd2',
@@ -2000,6 +2187,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
       const nc = o.nc != null ? !!o.nc : !!(document.getElementById('useNowcast') && document.getElementById('useNowcast').checked);
       params.set('nc', nc ? '1' : '0');
+      const nm = o.nm != null ? o.nm : getNowcastMode();
+      if (nm === 'meander' || nm === 'none') params.set('nm', nm); // az alap ('station') nem kerül a linkbe
 
       if (o.r) params.set('r', o.r);
 
@@ -2244,7 +2433,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         tms: window._routeStartMs || getRouteStartMs(),
         mix: window._blendHours != null ? window._blendHours : getBlendHours(),
         models: selectedModelInputs().map(inp => inp.value),
-        nc: window._allowObs && document.getElementById('useNowcast') && document.getElementById('useNowcast').checked
+        nc: window._allowObs && document.getElementById('useNowcast') && document.getElementById('useNowcast').checked,
+        nm: getNowcastMode()
       };
       const fromName = startLabelForShare();
       const toName = target ? target.name : '';
@@ -2691,6 +2881,13 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         }
       }
 
+      const nmRaw = q.get('nm');
+      if (nmRaw === 'none' || nmRaw === 'meander') {
+        const sel = document.getElementById('nowcastMode');
+        // A 'meander' csak akkor állítható be, ha a MEANDER használható; különben marad a régi (mérés).
+        if (sel && !(sel.querySelector('option[value="' + nmRaw + '"]') || {}).disabled) { sel.value = nmRaw; applied = true; }
+      }
+
       const rTok = q.get('r');
       let snap = null;
       if (rTok) {
@@ -2729,6 +2926,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
 
     initMap();
+    loadMeander();
     initDonateUI();
     initShareUI();
     document.getElementById('departAt').value = localDateTimeValue(new Date());

@@ -88,6 +88,7 @@
       run: doc.run || null, runId: doc.runId || null,
       generatedAt: doc.generatedAt || null,
       attribution: doc.attribution || null,
+      disclaimer: typeof doc.disclaimer === 'string' && doc.disclaimer ? doc.disclaimer : null,
       source: doc.source || null,
       bbox: doc.bbox || null
     };
@@ -155,9 +156,11 @@
       var f = opts.fetch || fetchFn || (typeof fetch === 'function' ? fetch : null);
       if (!f) return Promise.reject(new Error('MEANDER: nincs fetch'));
       return Promise.resolve(f(u, { cache: 'no-cache' })).then(function (res) {
-        if (!res.ok) fail('HTTP ' + res.status);
+        if (!res.ok) { var he = new Error('MEANDER: HTTP ' + res.status); he.status = res.status; throw he; }
         return res.json();
       }).then(function (doc) {
+        // Kill switch: a Worker (vagy a jogi felülvizsgálat) kikapcsolhatja a szolgáltatást.
+        if (doc && (doc.disabled === true || doc.enabled === false)) { var de = new Error('MEANDER: a szolgáltatás ki van kapcsolva'); de.disabled = true; throw de; }
         setData(doc);
         return provider;
       }).catch(function (e) {
@@ -253,6 +256,10 @@
       // A futás (analízis) kora ms-ban; null, ha nincs betöltött adat.
       ageMs: function (nowMs) { return data && isFinite(data.runMs) ? (nowMs == null ? Date.now() : nowMs) - data.runMs : null; },
       attribution: function () { return data ? data.attribution : null; },
+      // A forrásmegjelölés és a jogi nyilatkozat (disclaimer) a JSON-ból, a felületen megjelenítéshez (NSC-15).
+      disclaimer: function () { return data ? data.disclaimer : null; },
+      // Az adat eldobása (kill switch): utána isLoaded() == false.
+      clear: function () { data = null; },
       lastError: function () { return lastError; }
     };
     return provider;
@@ -291,11 +298,102 @@
     };
   }
 
+  // ---- Útvonaltervező-integráció (NSC-14) ------------------------------------------------------
+  // Forrás-prioritás: mért állomásszél t0-nál -> MEANDER az érvényességi ablakában -> Open-Meteo utána.
+  // A MEANDER már asszimilálja a méréseket, ezért ott, ahol érvényes, a mérés csak a t0-horgony
+  // (rövid keverés a MEANDER-be); az ablak végén (és ha az útvonal az ablak előtt indul, az elején)
+  // sima keverés az eddigi (mérés/előrejelzés) logikára. Ha a MEANDER nincs betöltve, elavult vagy a
+  // pont/idő kívül esik, a hívó a régi logikát használja változatlanul (meanderCoverage() == null,
+  // illetve getWindAt() == null).
+  var STALE_AFTER_MS = 90 * 60000; // a futás ennél régebbi -> elavult
+  var DEFAULT_ANCHOR_HOURS = 0.5;  // t0-horgony: mérés -> MEANDER keverési ablak (óra)
+  var DEFAULT_EDGE_HOURS = 0.5;    // MEANDER -> tartalék keverési ablak az ablak szélén (óra)
+
+  // A MEANDER lefedettsége, ha használható (betöltve, nem elavult), különben null.
+  function meanderCoverage(provider, nowMs, staleAfterMs) {
+    if (!provider || typeof provider.isLoaded !== 'function' || !provider.isLoaded()) return null;
+    var age = provider.ageMs(nowMs);
+    if (age == null || !isFinite(age) || age > (staleAfterMs == null ? STALE_AFTER_MS : staleAfterMs)) return null;
+    return provider.coverage();
+  }
+
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+
+  // Átmeneti keverés: a sebesség lineáris, az irány a rövidebb íven (nem egységvektor-átlag).
+  // Ellentétes irányoknál a vektoros átlag a nulla közelében szinte ugrik; a rövid ív korlátos
+  // (|Δirány|/ablak) sebességgel fordul. wA az a súlya.
+  function arcBlend(a, b, wA) {
+    if (!a) return b;
+    if (!b) return a;
+    var d = ((b.dir - a.dir + 540) % 360) - 180; // a -> b, rövid ív, (-180, 180]
+    var dir = (a.dir + (1 - wA) * d + 360) % 360;
+    return { spd: wA * a.spd + (1 - wA) * b.spd, dir: dir };
+  }
+
+  // Domináns forrás a súlyokból: 'obs' | 'meander' | 'forecast' | 'default'.
+  function dominantSource(w) {
+    var best = 'default', bw = -1;
+    var keys = ['obs', 'meander', 'fc', 'default'];
+    for (var i = 0; i < keys.length; i++) {
+      var x = w[keys[i]] || 0;
+      if (x > bw + 1e-12) { bw = x; best = keys[i]; }
+    }
+    return best === 'fc' ? 'forecast' : best;
+  }
+
+  // Egy pont szele, ha érvényes a MEANDER; o:
+  //   m        a MEANDER szele ({spd, dir}, kt) erre a pontra/időre (nem null)
+  //   cover    { from, until } (ms) a MEANDER időlefedettsége
+  //   tms      az időpont (ms); startMs: az útvonal indulása (ms)
+  //   obs      a mért (állomás) szél ({spd, dir}) vagy null, ha nincs/nem engedélyezett
+  //   base     az eddigi logika szele erre a pontra/időre (mérés/előrejelzés keverék), srcW súlyokkal
+  //   blend    (opcionális) blend(a, b, wA); alapértelmezés: arcBlend
+  //   anchorHours, edgeHours  keverési ablakok (óra)
+  // Visszatér: { spd, dir, src, srcW:{obs, meander, fc, default} }.
+  function composeMeanderWind(o) {
+    var anchorH = o.anchorHours == null ? DEFAULT_ANCHOR_HOURS : o.anchorHours;
+    var edgeH = o.edgeHours == null ? DEFAULT_EDGE_HOURS : o.edgeHours;
+    var blend = o.blend || arcBlend;
+    var hours = Math.max(0, (o.tms - o.startMs) / 3600000);
+    var inner = o.m;
+    var wObs = 0;
+    if (o.obs && anchorH > 0) {
+      wObs = clamp01(1 - hours / anchorH);
+      if (wObs > 0) inner = blend(o.obs, o.m, wObs);
+    }
+    var wOut = 1, wIn = 1;
+    if (edgeH > 0) {
+      wOut = clamp01((o.cover.until - o.tms) / (edgeH * 3600000));
+      if (o.startMs <= o.cover.from) wIn = clamp01((o.tms - o.cover.from) / (edgeH * 3600000));
+    } else if (!(o.tms < o.cover.until)) {
+      wOut = 0;
+    }
+    var wM = wIn * wOut;
+    var res = wM >= 1 ? { spd: inner.spd, dir: inner.dir } : blend(inner, o.base, wM);
+    var bw = o.base && o.base.srcW ? o.base.srcW : { fc: 1 };
+    var srcW = {
+      obs: wM * wObs + (1 - wM) * (bw.obs || 0),
+      meander: wM * (1 - wObs),
+      fc: (1 - wM) * (bw.fc || 0),
+      'default': (1 - wM) * (bw['default'] || 0)
+    };
+    res.srcW = srcW;
+    res.src = dominantSource(srcW);
+    return res;
+  }
+
   var api = {
     createMeanderProvider: createMeanderProvider,
     fromFunction: fromFunction,
     chain: chain,
     parseMeander: parseMeander,
+    meanderCoverage: meanderCoverage,
+    composeMeanderWind: composeMeanderWind,
+    arcBlend: arcBlend,
+    dominantSource: dominantSource,
+    STALE_AFTER_MS: STALE_AFTER_MS,
+    DEFAULT_ANCHOR_HOURS: DEFAULT_ANCHOR_HOURS,
+    DEFAULT_EDGE_HOURS: DEFAULT_EDGE_HOURS,
     MS_TO_KT: MS_TO_KT
   };
 

@@ -253,6 +253,16 @@ async function loadTests() {
   // ageMs / attribution
   check('ageMs(): now - run', almost(q.ageMs(T0 + 3600000), 3600000));
   check('attribution() from the document', q.attribution() === 'Adatbázis: teszt');
+  check('disclaimer() is null when the document has none', q.disclaimer() === null);
+  const qd = WF.createMeanderProvider({ url: 'http://x.test/', fetch: fakeFetch({ ok: true, status: 200, json: () => Promise.resolve(Object.assign({}, makeDoc(), { disclaimer: 'Jogi nyilatkozat' })) }) });
+  await qd.load();
+  check('disclaimer() from the document', qd.disclaimer() === 'Jogi nyilatkozat');
+  err = null; try { await qd.load({ fetch: fakeFetch({ ok: false, status: 503, json: () => Promise.resolve({}) }) }); } catch (e) { err = e; }
+  check('load(): HTTP 503 error carries .status', err && err.status === 503);
+  err = null; try { await qd.load({ fetch: fakeFetch({ ok: true, status: 200, json: () => Promise.resolve({ disabled: true }) }) }); } catch (e) { err = e; }
+  check('load(): {disabled:true} rejects with .disabled', err && err.disabled === true);
+  qd.clear();
+  check('clear() drops the data (kill switch)', !qd.isLoaded() && qd.getWindAt(46.9, 17.1, T0) === null && qd.attribution() === null && qd.disclaimer() === null);
 
   // real HTTP round trip with a static copy served like `wrangler dev` would (global fetch of node)
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(doc)); });
