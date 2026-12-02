@@ -120,24 +120,15 @@
       <p class="caption">Az ábra: az induláskor a mérés a meghatározó, a csúszkán beállított idő végére már csak a modell.</p>
 
       <h2 id="meander">A MEANDER nowcast és a keverési módok</h2>
-      <p>A HungaroMet <strong>MEANDER</strong> nowcastja egy 1,6 km-es, 15 perces szélmező a következő <strong>0–2 órára</strong>. A méréseket, a radart és a műholdadatokat is beleszámítja, ezért a rajthoz és a rövid, bójás futamokhoz pontosabb lehet, mint egy önálló modell. Az ablak rövid: két óránál hosszabb útvonal végét már nem fedi le, ott a tervező az Open-Meteo előrejelzésére vált.</p>
-      <p>Az előrejelzés elején három keverési mód közül választhatsz (a „Indulási szél az előrejelzés elején” listában):</p>
+      <p>A HungaroMet <strong>MEANDER</strong> nowcastja egy 1,6 km-es, 15 perces szélmező a következő <strong>0–2 órára</strong>. A méréseket, a radart és a műholdadatokat is beleszámítja, ezért rajt utáni vagy rövid szakaszra pontosabb lehet, mint egy önálló modell. Az ablak rövid: két óránál hosszabb útvonal végét már nem fedi le, ott a tervező az Open-Meteo előrejelzésére vált.</p>
+      <p>Az előrejelzés elején három keverési mód közül választhatsz (az „Indulási szél az előrejelzés elején” listában):</p>
       <ul>
         <li><strong>met.hu mérés keverése</strong> (alapértelmezés, a mostani működés): az induláskor a mért állomásszél számít, majd a csúszkán beállított idő alatt fokozatosan a modellé lesz a szél.</li>
-        <li><strong>MEANDER keverése a modellekbe:</strong> az indulásnál még a mérés a horgony, utána a MEANDER 0–2 órás ablakában a MEANDER, az ablak végén pedig simán az Open-Meteo modell. A térképen és a széltáblában a szakaszok forrása (mért / MEANDER / előrejelzés) látszik, a MEANDER futásának azonosítójával és érvényességi idejével együtt.</li>
+        <li><strong>MEANDER keverése a modellekbe:</strong> induláskor még a mért szél az irányadó, utána a MEANDER 0–2 órás ablakában a MEANDER, az ablak végén pedig simán az Open-Meteo modell. A térképen és a széltáblában a szakaszok forrása (mért / MEANDER / előrejelzés) látszik, a MEANDER futásának azonosítójával és érvényességi idejével együtt.</li>
         <li><strong>Semmi, csak a modell:</strong> a mérés és a MEANDER sem keveredik bele; az útvonal végig a kijelölt előrejelzési modellből készül.</li>
       </ul>
       <p>A MEANDER <strong>önálló útvonalként</strong> is bejelölhető, a modellektől külön. Ekkor a tervező csak a nowcast 0–2 órás ablakában számol (rövid pályás futamokra). Ha a cél ennél tovább van, az útvonal az ablak végén megáll, és a tervező jelzi a hátralévő távot. Ha a MEANDER nem elérhető vagy az adata elavult, a vezérlők szürkék, és a tervező a megszokott módon, méréssel és modellel számol.</p>
 
-      <h2 id="meander-en" lang="en">MEANDER nowcast and blend modes</h2>
-      <p lang="en">HungaroMet’s <strong>MEANDER</strong> nowcast is a 1.6 km, 15-minute wind field for the next <strong>0–2 hours</strong>. It assimilates observations, radar and satellite data, so it can be more useful at the start and on short buoy races than a standalone model. The window is short: anything beyond two hours is not covered, and the planner then continues on the Open-Meteo forecast.</p>
-      <p lang="en">At the start of the forecast you can choose one of three blend modes (“Wind at the start of the forecast”):</p>
-      <ul lang="en">
-        <li><strong>Measured station wind</strong> (default, the current behaviour): the route starts on the live station wind and, over the hours set on the slider, fades into the selected model.</li>
-        <li><strong>MEANDER blended into the models:</strong> station wind is only a short anchor at departure, then MEANDER is used in its 0–2 hour window, then the Open-Meteo model. The map and the wind table show the source of each leg (measured / MEANDER / forecast), together with the MEANDER run id and valid time.</li>
-        <li><strong>Nothing, pure forecast model:</strong> neither the measurement nor MEANDER is mixed in; the route is computed from the selected forecast model alone.</li>
-      </ul>
-      <p lang="en">MEANDER can also be ticked as a <strong>standalone route</strong>, separate from the models. In that case the planner only computes inside the 0–2 hour nowcast window (for short races). If the destination lies beyond that window, the route stops at the end of the window and the remaining distance is shown. If MEANDER is unavailable or stale, the controls are disabled and the planner falls back to the usual measurement-and-model behaviour.</p>
 
       <h2>Mi az a polár?</h2>
       <p>A polár megmondja, hogy egy adott szélben, adott TWA-n (true wind angle, valódi szélhez mért szög) milyen gyorsan megy a hajó. Ebből a tervező tudja, mikor éri meg élesebben vagy tompábban menni, és mikor érdemes fordulni vagy halzolni.</p>

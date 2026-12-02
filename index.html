@@ -348,14 +348,14 @@
       <label class="chk"><input type="checkbox" name="fcModel" value="geosphere_seamless" data-label="AROME GeoSphere" data-color="#f59e0b"> <span class="swatch" style="background:#f59e0b"></span>AROME GeoSphere (~2.5 km, ~3 nap)</label>
       <label class="chk"><input type="checkbox" name="fcModel" value="gfs_seamless" data-label="GFS" data-color="#a855f7"> <span class="swatch" style="background:#a855f7"></span>GFS (~10 nap)</label>
       <label class="chk"><input type="checkbox" id="useNowcast" data-label="met.hu mérés" data-color="#94a3b8" checked> <span class="swatch" style="background:#94a3b8"></span>met.hu mérés (csak azonnali indulásnál)</label>
-      <label class="chk" title="HungaroMet MEANDER nowcast, on its own (0–2 h)"><input type="checkbox" id="useMeander" data-label="MEANDER" data-color="#10b981" disabled> <span class="swatch" style="background:#10b981"></span>MEANDER önállóan (HungaroMet nowcast, 0–2 óra) / MEANDER on its own</label>
+      <label class="chk" title="HungaroMet MEANDER nowcast, önállóan (0–2 óra)"><input type="checkbox" id="useMeander" data-label="MEANDER" data-color="#10b981" disabled> <span class="swatch" style="background:#10b981"></span>MEANDER önállóan (HungaroMet nowcast, 0–2 óra)</label>
       <div class="row" style="margin-top:8px;">
         <div>
-          <label for="nowcastMode">Indulási szél az előrejelzés elején / Wind at the start of the forecast</label>
-          <select id="nowcastMode" title="What is blended into the forecast models at the start">
-            <option value="station" selected>met.hu mérés keverése (mostani működés) / Measured station wind</option>
-            <option value="meander" disabled>MEANDER keverése a modellekbe / MEANDER blended in</option>
-            <option value="none">Semmi, csak a modell / Nothing, pure forecast model</option>
+          <label for="nowcastMode">Indulási szél az előrejelzés elején</label>
+          <select id="nowcastMode" title="Mit keverünk a modellekbe az előrejelzés elején">
+            <option value="station" selected>met.hu mérés keverése (mostani működés)</option>
+            <option value="meander" disabled>MEANDER keverése a modellekbe</option>
+            <option value="none">Semmi, csak a modell</option>
           </select>
           <div class="status" id="meanderHint"></div>
         </div>
@@ -1469,8 +1469,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
       const hint = document.getElementById('meanderHint');
       if (hint) hint.textContent = usable ? '' : ((window.BR_MEANDER_URL || '').trim()
-        ? 'A MEANDER most nem elérhető (nincs érvényes, friss adat). / MEANDER currently unavailable.'
-        : 'A MEANDER még nincs bekapcsolva. / MEANDER is not enabled yet.');
+        ? 'A MEANDER most nem elérhető (nincs érvényes, friss adat).'
+        : 'A MEANDER még nincs bekapcsolva.');
       setMeanderSourceVisible(usable);
     }
 
