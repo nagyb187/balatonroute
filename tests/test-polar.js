@@ -266,6 +266,14 @@ else fail('4/24 table speeds', JSON.stringify({ s4: getBoatSpeed(A, 4, 90).speed
   ));
 })();
 
+// Signed TWA must not change polar lookup (getBoatSpeed uses Math.abs).
+{
+  const a = getBoatSpeed(E, 12, 60).speed;
+  const b = getBoatSpeed(E, 12, -60).speed;
+  if (a === b && a > 0) ok('getBoatSpeed ignores signed TWA (−60° == +60°)');
+  else fail('getBoatSpeed signed TWA', a + ' vs ' + b);
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) {
   errors.forEach(e => console.log(' -', e));

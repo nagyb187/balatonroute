@@ -402,6 +402,7 @@
         <div id="windSourceLegend" class="legend-row"></div>
         <div id="scrubLegend" class="legend-row"></div>
         <label>Hajó helyzete az időben — <span id="scrubLabel">0:00</span></label>
+        <p class="status" id="twaSignHint" style="margin:4px 0 0">TWA és AWA előjeles: negatív, ha bal felől jön a szél, pozitív, ha jobb felől.</p>
         <input type="range" id="scrub" min="0" max="100" value="0" step="1" oninput="onScrub()">
         <div id="scrubBoats" class="status"></div>
       </div>
@@ -1912,7 +1913,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const uA = uTw - uB, vA = vTw - vB;
       const aws = Math.hypot(uA, vA);
       const awd = (Math.atan2(-uA, -vA) * 180 / Math.PI + 360) % 360;
-      return { aws, awa: angleDiff(heading, awd) };
+      return { aws, awd, awa: angleDiff(heading, awd) };
     }
 
     function onScrub() {
@@ -1955,18 +1956,21 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         }
         const wind = getWindAt(p.lat, p.lon, startMs + T * 3600000);
         const hdg = headingAtTime(r.timed, T);
-        const twa = angleDiff(hdg, wind.spd != null ? wind.dir : 0);
-        const sog = polar ? Math.max(getBoatSpeed(polar, wind.spd, twa).speed, 0) : 0;
+        const twd = wind.spd != null ? wind.dir : 0;
+        const twaAbs = angleDiff(hdg, twd);
+        const twaSigned = signedWindAngle(hdg, twd);
+        const sog = polar ? Math.max(getBoatSpeed(polar, wind.spd, twaAbs).speed, 0) : 0;
         const aw = apparentWind(wind.spd, wind.dir, sog, hdg);
+        const awaSigned = signedApparentAngle(hdg, aw.awd, twaSigned);
         bits.push('<tr>' +
           '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label +
             (arrived ? ' <span style="opacity:0.7">cél</span>' : '') + '</td>' +
           '<td class="num">' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) + '</td>' +
           '<td class="num">' + wind.spd.toFixed(1) + ' kt</td>' +
           '<td class="num">' + Math.round(wind.dir) + '°</td>' +
-          '<td class="num">' + Math.round(twa) + '°</td>' +
+          '<td class="num">' + formatSignedDeg(twaSigned) + '</td>' +
           '<td class="num">' + sog.toFixed(1) + ' kt</td>' +
-          '<td class="num">' + Math.round(aw.awa) + '°</td>' +
+          '<td class="num">' + formatSignedDeg(awaSigned) + '</td>' +
           '<td>' + srcLineHtml(wind.src, r.color) + srcLabel(wind.src) + '</td>' +
         '</tr>');
       }
@@ -1976,7 +1980,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         '<div style="overflow-x:auto"><table class="wind-table" style="margin-top:6px">' +
         '<thead><tr>' +
           '<th>Modell</th><th class="num">Pozíció</th><th class="num">TWS</th>' +
-          '<th class="num">TWD</th><th class="num">TWA</th><th class="num">SOG</th><th class="num">AWA</th><th>Forrás</th>' +
+          '<th class="num">TWD</th><th class="num" title="Valódi szélszög: negatív, ha bal felől jön a szél, pozitív, ha jobb felől">TWA</th><th class="num">SOG</th><th class="num" title="Látszólagos szélszög: az előjel megegyezik a TWA-éval">AWA</th><th>Forrás</th>' +
         '</tr></thead><tbody>' + bits.join('') + '</tbody></table></div>';
     }
 
@@ -2218,6 +2222,25 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     function angleDiff(a, b) {
       let d = Math.abs(a - b) % 360;
       return d > 180 ? 360 - d : d;
+    }
+    // Előjeles szélszög a megjelenítéshez: pozitív = jobb felől (jobbcsapás),
+    // negatív = bal felől (balcsapás). Tartomány: (−180, 180]. A polar-keresés
+    // továbbra is az abszolút szöget használja (angleDiff / Math.abs).
+    function signedWindAngle(heading, windFrom) {
+      let d = ((Number(windFrom) - Number(heading)) % 360 + 360) % 360;
+      if (d > 180) d -= 360;
+      return d;
+    }
+    function signedApparentAngle(heading, awd, twaSigned) {
+      const awa = angleDiff(heading, awd);
+      if (twaSigned < 0) return -awa;
+      if (twaSigned > 0) return awa;
+      return signedWindAngle(heading, awd);
+    }
+    function formatSignedDeg(deg) {
+      let n = Math.round(Number(deg));
+      if (n === -180) n = 180;
+      return n + '°';
     }
     function destinationPoint(lat, lon, bearing, distKm) {
       const R = 6371, δ = distKm/R, θ = bearing*Math.PI/180;
