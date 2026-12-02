@@ -35,7 +35,7 @@
     .container { padding: 12px; max-width: 760px; margin: 0 auto; padding-bottom: 40px; }
     .card { background: #1e293b; border-radius: 12px; padding: 18px 18px 8px; margin-bottom: 12px; }
     .lead { font-size: 1.02rem; line-height: 1.55; color: #e2e8f0; margin-bottom: 14px; }
-    article h2 { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; color: #f8fafc; }
+    article h2 { font-size: 1.15rem; font-weight: 650; margin: 8px 0 10px; color: #f8fafc; scroll-margin-top: 72px; }
     article h3 { font-size: 1.02rem; font-weight: 650; margin: 18px 0 10px; color: #f1f5f9; }
     article p, article li { font-size: 0.95rem; line-height: 1.6; color: #cbd5e1; }
     article p { margin: 0 0 12px; }
@@ -90,7 +90,7 @@
       <p class="lead">A Balaton Routing egy ingyenes, tájékoztató hobbieszköz. Megadod a hajót, a kezdő- és a célpontot, az indulás idejét és a szélforrásokat — a tervező ezekből kiszámolja, merre érdemes menni, hogy a lehető leghamarabb odaérj. Nem helyettesíti a körültekintő hajózást, a saját ítélőképességet és a hivatalos viharjelzést.</p>
 
       <h2>Honnan jön a szél?</h2>
-      <p>Kétféle adatot használhatsz, és a kettőt össze is lehet keverni.</p>
+      <p>Háromféle adatot használhatsz: élő mérést, Open-Meteo előrejelzést, és a HungaroMet MEANDER nowcastját (0–2 óra). Ezeket össze is lehet keverni; a módokat a <a href="#meander">MEANDER-szakasz</a> ismerteti.</p>
       <p><strong>Az élő mérés</strong> a HungaroMet (met.hu / odp.met.hu) balatoni állomásairól jön. A tervező a közeli állomások szélirányát és átlagsebességét a távolság négyzetével fordított arányban súlyozza: minél közelebb van egy állomás, annál jobban számít. A széllökéseket nem veszi figyelembe, csak az átlagszelet. Ez a mérés <strong>csak akkor használható, ha most indulsz</strong>. Későbbi indulásnál a tervező figyelmeztet, hogy a met.hu mérés nem vehető figyelembe.</p>
       <p><strong>Az előrejelzés</strong> az Open-Meteo modelljeiből jön. Több modellt is bejelölhetsz; a tervező mindegyikre külön útvonalat számol, nem vonja össze őket egyetlen „átlagszéllé”. A listában most ezek vannak:</p>
       <ul>
@@ -118,6 +118,17 @@
         </svg>
       </div>
       <p class="caption">Az ábra: az induláskor a mérés a meghatározó, a csúszkán beállított idő végére már csak a modell.</p>
+
+      <h2 id="meander">A MEANDER nowcast és a keverési módok</h2>
+      <p>A HungaroMet <strong>MEANDER</strong> nowcastja egy 1,6 km-es, 15 perces szélmező a következő <strong>0–2 órára</strong>. A méréseket, a radart és a műholdadatokat is beleszámítja, ezért rajt utáni vagy rövid szakaszra pontosabb lehet, mint egy önálló modell. Az ablak rövid: két óránál hosszabb útvonal végét már nem fedi le, ott a tervező az Open-Meteo előrejelzésére vált.</p>
+      <p>Az előrejelzés elején három keverési mód közül választhatsz (az „Indulási szél az előrejelzés elején” listában):</p>
+      <ul>
+        <li><strong>met.hu mérés keverése</strong> (alapértelmezés, a mostani működés): az induláskor a mért állomásszél számít, majd a csúszkán beállított idő alatt fokozatosan a modellé lesz a szél.</li>
+        <li><strong>MEANDER keverése a modellekbe:</strong> induláskor még a mért szél az irányadó, utána a MEANDER 0–2 órás ablakában a MEANDER, az ablak végén pedig simán az Open-Meteo modell. A térképen és a széltáblában a szakaszok forrása (mért / MEANDER / előrejelzés) látszik, a MEANDER futásának azonosítójával és érvényességi idejével együtt.</li>
+        <li><strong>Semmi, csak a modell:</strong> a mérés és a MEANDER sem keveredik bele; az útvonal végig a kijelölt előrejelzési modellből készül.</li>
+      </ul>
+      <p>A MEANDER <strong>önálló útvonalként</strong> is bejelölhető, a modellektől külön. Ekkor a tervező csak a nowcast 0–2 órás ablakában számol (rövid pályás futamokra). Ha a cél ennél tovább van, az útvonal az ablak végén megáll, és a tervező jelzi a hátralévő távot. Ha a MEANDER nem elérhető vagy az adata elavult, a vezérlők szürkék, és a tervező a megszokott módon, méréssel és modellel számol.</p>
+
 
       <h2>Mi az a polár?</h2>
       <p>A polár megmondja, hogy egy adott szélben, adott TWA-n (true wind angle, valódi szélhez mért szög) milyen gyorsan megy a hajó. Ebből a tervező tudja, mikor éri meg élesebben vagy tompábban menni, és mikor érdemes fordulni vagy halzolni.</p>
@@ -309,6 +320,7 @@
       <h2>Kezdőpont, versenypontok, megosztás és GPX</h2>
       <p>A kezdőpontot a listából, a <strong>Jelenlegi pozíció</strong> gombbal vagy a térképre koppintva (vagy hosszan megnyomva) is beállíthatod. A <strong>Verseny</strong> listából a hivatalosan közölt pályajelek kerülnek a térképre és a Start/Cél listába; ahol a versenyutasítás nem ad GPS-t, ott a tervező ezt jelzi, és nem talál ki koordinátát. A saját, elnevezett pontok a böngészőben, helyben menthetők.</p>
       <p>A tervező jelenleg egy szakaszt számol, A-ból B-be. A többbójás pálya (például Kékszalag: Füred–Kenese–Siófok–Keszthely–Füred) későbbi fejlesztés.</p>
+      <p>A térkép alatti táblázatban a TWA (valódi szélszög) és az AWA (látszólagos szélszög) előjeles: negatív, ha bal felől jön a szél, pozitív, ha jobb felől.</p>
       <p>A <strong>Megosztás</strong> gomb a linkbe teszi a kiszámolt útvonalat: a vonal pontjait, az érkezést és azt, hogy melyik előrejelzési futásból készült. Megnyitáskor a címzett azonnal látja ugyanazt a vonalat, számolás nélkül. Mellé kerül egy „Számold újra friss széllel” gomb; használata nem kötelező. Újraszámolás után a megszokott élő tervezés folytatódik, és a következő megosztás már az új útvonalat adja.</p>
       <p>A <strong>GPX-letöltés</strong> szabványos, 1.1-es verziójú GPX-fájlt ad, útvonallal és nyomvonallal, időbélyegekkel. A nagyobb irányváltások „Pont 1, 2…” néven szerepelnek — ezek nem feltétlenül versenyfordulók, csak a vonal töréspontjai. A fájl chartplotterbe, OpenCPN-be vagy Navionicsba tölthető.</p>
 

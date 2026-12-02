@@ -99,6 +99,7 @@
         <tr><td>Az oldal kiszolgálása</td><td>a weboldal megjelenítése</td><td>f)</td><td>Saját naplónk nincs. A GitHub naplóit a GitHub kezeli.</td><td>GitHub, Inc. (USA)</td></tr>
         <tr><td>Térkép és előrejelzés</td><td>a térkép és a szél-előrejelzés megjelenítése</td><td>f)</td><td>Nálunk nem tárolódik.</td><td>OSMF (Egyesült Királyság), OpenSeaMap (Németország), Open-Meteo</td></tr>
         <tr><td>Mért szél (saját Worker)</td><td>HungaroMet-adat továbbítása</td><td>f)</td><td>Nem tároljuk, nem naplózzuk.</td><td>Cloudflare (adatfeldolgozó)</td></tr>
+        <tr><td>MEANDER nowcast (saját Worker)</td><td>HungaroMet MEANDER-adat továbbítása</td><td>f)</td><td>Nem tároljuk, nem naplózzuk.</td><td>Cloudflare (adatfeldolgozó)</td></tr>
         <tr><td>Látogatottsági statisztika</td><td>összesített látogatottság mérése</td><td>f) <span class="muted">(kikapcsolható, lásd 6. pont)</span></td><td>Mi csak összesített adatot látunk.</td><td>Cloudflare (adatfeldolgozó)</td></tr>
         <tr><td>Robotszűrés és beküldési korlát</td><td>a túlzott beküldés kiszűrése</td><td>f)</td><td>legfeljebb 2 nap</td><td>Cloudflare (adatfeldolgozó)</td></tr>
         <tr><td>Nyilvános jegy</td><td>hibabejelentés, javaslat, polár közzététele</td><td>a)</td><td>A projekt fennállásáig, illetve törlési kérelemig.</td><td>GitHub, Inc. (USA), és bárki, aki megnyitja</td></tr>
@@ -113,19 +114,20 @@
       <p>Az oldalt a <b>GitHub Pages</b> (GitHub, Inc.) szolgálja ki. Mint minden weboldal megnyitásakor, a böngésződ ilyenkor elküldi az IP-címedet és a böngésző technikai adatait (pl. típus, nyelv) a kiszolgálónak. Ezekhez a naplókhoz mi nem férünk hozzá, saját naplónk nincs.</p>
       <p>A térképmegjelenítő programkönyvtárat (Leaflet) is a saját tárhelyünkről töltjük be, külső tartalomszolgáltató nélkül.</p>
       <div class="highlight"><p>A GitHub, Inc. és a Cloudflare, Inc. az USA-ban működik, és mindkettő tanúsított az EU–USA adatvédelmi keretrendszerben (<a href="https://www.dataprivacyframework.gov/list" target="_blank" rel="noopener">Data Privacy Framework, DPF</a>). Az adattovábbítás az Európai Bizottság (EU) 2023/1795 megfelelőségi határozatán alapul. Ha a DPF megszűnne, a szolgáltatók az Európai Bizottság általános szerződési feltételeire (SCC) állnak át.</p>
-        <p style="margin-top:8px">A Workereink (szélproxy és visszajelzés-fogadó) és a látogatottsági statisztika tekintetében a Cloudflare az adatfeldolgozónk, a feltételei szerinti <a href="https://www.cloudflare.com/cloudflare-customer-dpa/" target="_blank" rel="noopener">adatfeldolgozási kiegészítővel (DPA)</a>.</p></div>
+        <p style="margin-top:8px">A Workereink (szélproxy, MEANDER nowcast és visszajelzés-fogadó) és a látogatottsági statisztika tekintetében a Cloudflare az adatfeldolgozónk, a feltételei szerinti <a href="https://www.cloudflare.com/cloudflare-customer-dpa/" target="_blank" rel="noopener">adatfeldolgozási kiegészítővel (DPA)</a>.</p></div>
       <p class="muted" style="margin-top:8px">Adatvédelmi nyilatkozatok: <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub</a> · <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare</a></p>
     </div>
 
     <div class="card" id="harmadik">
       <h3>4. Térkép, előrejelzés és széladat</h3>
-      <p>Ezeket a kéréseket a böngésződ <b>közvetlenül</b> küldi a szolgáltatóknak. Mi nem látjuk és nem tároljuk őket. A szolgáltató látja az IP-címedet és a böngésző technikai adatait. A jogalap a jogos érdekünk (GDPR 6. cikk (1) f)): a térkép és az előrejelzés megjelenítése, ami a tervező lényege.</p>
+      <p>A térkép- és Open-Meteo-kéréseket a böngésződ <b>közvetlenül</b> küldi a szolgáltatóknak. A HungaroMet mért szelet és a MEANDER nowcastot a saját Cloudflare Workerünkön keresztül töltjük le: a HungaroMet nem kapja meg az IP-címedet. A többi szolgáltatónál a szolgáltató látja az IP-címedet és a böngésző technikai adatait. Mi ezeket a kéréseket nem látjuk és nem tároljuk. A jogalap a jogos érdekünk (GDPR 6. cikk (1) f)): a térkép és a széladat megjelenítése, ami a tervező lényege.</p>
       <div class="table-wrap"><table>
         <tr><th>Szolgáltatás</th><th>Mit kér le a böngésző</th><th>A te helyzeted benne van?</th></tr>
         <tr><td>OpenStreetMap térképcsempék (<code>tile.openstreetmap.org</code>): OpenStreetMap Foundation, Egyesült Királyság. <a href="https://osmfoundation.org/wiki/Privacy_Policy" target="_blank" rel="noopener">Adatvédelem</a></td><td>a nézett térképrészlet képei</td><td>Csak annyiban, hogy melyik részletet nézed.</td></tr>
         <tr><td>OpenSeaMap jelzések (<code>tiles.openseamap.org</code>): OpenSeaMap, Németország. <a href="https://www.openseamap.org/index.php?id=imprint" target="_blank" rel="noopener">Impresszum</a></td><td>hajózási jelek rétege</td><td>Csak annyiban, hogy melyik részletet nézed.</td></tr>
         <tr><td>Open-Meteo előrejelzés (<code>api.open-meteo.com</code>). <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">Feltételek</a></td><td>szél-előrejelzés egy <b>rögzített</b>, a Balatont lefedő pontrácsra</td><td>Nem. A rács mindenkinél ugyanaz.</td></tr>
         <tr><td>HungaroMet mért szél (odp.met.hu)</td><td>A böngésző a <b>saját Cloudflare Workerünket</b> (<code>balaton-szel-odp…workers.dev</code>) hívja, és az tölti le a HungaroMet nyilvános adatát.</td><td>Nem. A HungaroMet nem kapja meg az adataidat. A kérést a Cloudflare kezeli adatfeldolgozóként, a Worker nem naplózza és nem tárolja.</td></tr>
+        <tr><td>HungaroMet MEANDER nowcast (odp.met.hu)</td><td>A böngésző a <b>saját Cloudflare Workerünket</b> hívja (nem a HungaroMetet), és az tölti le, kivágja és átszámolja a MEANDER nowcastot. A böngésző csak a származtatott, Balatonra vágott értéket kapja, nyers rácsot nem.</td><td>Nem. A HungaroMet nem kapja meg az adataidat. A kérést a Cloudflare kezeli adatfeldolgozóként, a Worker nem naplózza és nem tárolja. Új, harmadik félhez nem kerül adat.</td></tr>
       </table></div>
       <p class="muted" style="margin-top:8px">Az Egyesült Királyságra az Európai Bizottság megfelelőségi határozata vonatkozik.</p>
     </div>
@@ -217,11 +219,12 @@
       <h3>12. Források és adatlicencek</h3>
       <ul>
         <li>Adatbázis: Meteorológiai Adattár, HungaroMet Nonprofit Zrt., saját feldolgozás (<a href="https://odp.met.hu/" target="_blank" rel="noopener">odp.met.hu</a>)</li>
+        <li>Adatbázis: Meteorológiai Adattár, HungaroMet Nonprofit Zrt., MEANDER, saját feldolgozás. Módosított, származtatott adat; tájékoztató jellegű, a felhasználás saját felelősségre történik.</li>
         <li>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, módosítva (interpoláció, útvonalszámítás)</li>
         <li>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL)</li>
         <li>© <a href="https://www.openseamap.org/" target="_blank" rel="noopener">OpenSeaMap contributors</a></li>
       </ul>
-      <p class="muted" style="margin-top:10px">Utolsó módosítás: 2026. november 24. (tervezet)</p>
+      <p class="muted" style="margin-top:10px">Utolsó módosítás: 2026. december 2.</p>
     </div>
   </div>
 
