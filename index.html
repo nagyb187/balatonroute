@@ -45,8 +45,8 @@
     .btn-secondary { background: #334155; color: #e2e8f0; }
     .btn-success { background: #10b981; color: white; }
     .btn-warning { background: #f59e0b; color: #000; }
-    #map { height: 480px; border-radius: 12px; margin-top: 8px; }
-    .result { background: #0f766e; border-radius: 8px; padding: 12px; margin-top: 10px; font-size: 0.9rem; }
+    #map { height: 480px; border-radius: 12px; margin-top: 8px; scroll-margin-top: 72px; }
+    .result { background: #0f766e; border-radius: 8px; padding: 12px; margin-top: 10px; font-size: 0.9rem; scroll-margin-top: 72px; }
     .warn { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #422006; color: #fbbf24; font-size: 0.82rem; }
     .status { font-size: 0.78rem; color: #64748b; margin-top: 4px; }
     .wind-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 10px; }
@@ -69,6 +69,23 @@
     }
     .legend-row { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 4px; font-size: 0.82rem; color: #e2e8f0; }
     .legend-item { display: flex; align-items: center; }
+    .src-line {
+      display: inline-block;
+      width: 22px;
+      height: 3px;
+      border-radius: 1px;
+      margin-right: 6px;
+      vertical-align: 2px;
+      flex-shrink: 0;
+    }
+    .meander-attr {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .meander-attr p { margin: 0 0 4px; }
+    .meander-attr .muted { color: #94a3b8; }
 
     .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
     a.btn-donate {
@@ -382,6 +399,7 @@
     <div class="card">
       <div id="map"></div>
       <div id="scrubWrap" style="display:none;margin-top:10px;">
+        <div id="windSourceLegend" class="legend-row"></div>
         <div id="scrubLegend" class="legend-row"></div>
         <label>Hajó helyzete az időben — <span id="scrubLabel">0:00</span></label>
         <input type="range" id="scrub" min="0" max="100" value="0" step="1" oninput="onScrub()">
@@ -407,6 +425,7 @@
       · <a href="adatkezeles.html">Adatkezelés</a>
     </p>
     <p class="disclaimer">A tervező tájékoztató jellegű hobbieszköz. A déli part menti sekély sávot figyelembe veszi, de nem ismerhet minden akadályt, mélységváltozást, kikötői és fürdőzónát. Nem helyettesíti a körültekintő hajózást, a saját ítélőképességet és a hivatalos előrejelzéseket, figyelmeztetéseket (például a viharjelző fényeket). A használat saját felelősségre történik; a készítő nem vállal felelősséget kárért, például zátonyra futásért.</p>
+    <p class="credit" id="meanderFooter" hidden>Adatbázis: Meteorológiai Adattár, HungaroMet Nonprofit Zrt., MEANDER, saját feldolgozás. Tájékoztató jellegű adat, a felhasználás saját felelősségre történik.</p>
     <p class="credit">Logó: tóvonal © OpenStreetMap contributors</p>
     <p class="credit">Látogatottságmérés: Cloudflare Web Analytics, sütik nélkül, egyéni követés nélkül. <a href="adatkezeles.html#meres">Kikapcsolható</a>.</p>
     <p class="impresszum">Készítette: Nagy Benedek · <a href="mailto:info@nbsailing.hu">info@nbsailing.hu</a> · <a href="https://nbsailing.hu" target="_blank" rel="noopener">nbsailing.hu</a></p>
@@ -1424,7 +1443,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       return {
         attribution: meanderProvider.attribution(),
         disclaimer: meanderProvider.disclaimer(),
+        modified: meanderProvider.modified(),
+        modifiedNote: meanderProvider.modifiedNote(),
         runId: cov && cov.runId, run: cov && cov.run,
+        from: cov && cov.from, until: cov && cov.until,
         usable: !!meanderCoverageNow()
       };
     }
@@ -1449,6 +1471,124 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (hint) hint.textContent = usable ? '' : ((window.BR_MEANDER_URL || '').trim()
         ? 'A MEANDER most nem elérhető (nincs érvényes, friss adat). / MEANDER currently unavailable.'
         : 'A MEANDER még nincs bekapcsolva. / MEANDER is not enabled yet.');
+      setMeanderSourceVisible(usable);
+    }
+
+    const MEANDER_MAP_ATTR = 'Adatbázis: <a href="https://odp.met.hu/" target="_blank" rel="noopener">Meteorológiai Adattár, HungaroMet Nonprofit Zrt., MEANDER, saját feldolgozás</a>';
+    let meanderMapAttrOn = false;
+    function setMeanderSourceVisible(on) {
+      const foot = document.getElementById('meanderFooter');
+      if (foot) foot.hidden = !on;
+      if (!map || !map.attributionControl) return;
+      if (on && !meanderMapAttrOn) {
+        map.attributionControl.addAttribution(MEANDER_MAP_ATTR);
+        meanderMapAttrOn = true;
+      } else if (!on && meanderMapAttrOn) {
+        map.attributionControl.removeAttribution(MEANDER_MAP_ATTR);
+        meanderMapAttrOn = false;
+      }
+    }
+
+    function srcLabel(src) {
+      return (window.BalatonWindField && BalatonWindField.sourceLabel) ? BalatonWindField.sourceLabel(src) : src;
+    }
+    function srcColor(src, fallback) {
+      return (window.BalatonWindField && BalatonWindField.sourceColor) ? BalatonWindField.sourceColor(src, fallback) : (fallback || '#64748b');
+    }
+    function srcDash(src) {
+      return (window.BalatonWindField && BalatonWindField.sourceDash) ? BalatonWindField.sourceDash(src) : null;
+    }
+    function srcRuns(segments, totalTime) {
+      return (window.BalatonWindField && BalatonWindField.sourceRuns) ? BalatonWindField.sourceRuns(segments, totalTime) : [];
+    }
+    function srcLineHtml(src, fallback) {
+      const col = srcColor(src, fallback);
+      const dash = srcDash(src);
+      const bg = dash
+        ? ('repeating-linear-gradient(90deg, ' + col + ' 0 8px, transparent 8px 12px)')
+        : col;
+      // A mért forrás rövidebb ismétléssel (pontozott hatás), a MEANDER szaggatott.
+      const bgObs = 'repeating-linear-gradient(90deg, ' + col + ' 0 3px, transparent 3px 7px)';
+      return '<span class="src-line" style="background:' + (src === 'obs' ? bgObs : bg) + '"></span>';
+    }
+    function formatSourceRuns(segments, totalTime) {
+      const runs = srcRuns(segments, totalTime);
+      if (!runs.length) return '—';
+      return runs.map(function (r) {
+        let lab = srcLabel(r.src);
+        if (r.t1 > r.t0) lab += ' ' + fmtHM(r.t0) + '–' + fmtHM(r.t1);
+        return lab;
+      }).join(' · ');
+    }
+    function sourceLegendHtml(used, modelColor) {
+      const order = ['obs', 'meander', 'forecast'];
+      const set = {};
+      (used || []).forEach(function (s) { set[s] = true; });
+      const parts = order.filter(function (s) { return set[s]; }).map(function (s) {
+        return '<span class="legend-item">' + srcLineHtml(s, s === 'forecast' ? modelColor : null) + srcLabel(s) + '</span>';
+      });
+      return parts.join('');
+    }
+    function collectSources(rows) {
+      const set = {};
+      (rows || []).forEach(function (r) {
+        (r.windSegments || []).forEach(function (s) { if (s && s.src) set[s.src] = true; });
+      });
+      return Object.keys(set);
+    }
+    function routeUsedMeander(rows) {
+      return (rows || []).some(function (r) {
+        return r.meanderOnly || (r.windSegments || []).some(function (s) { return s && s.src === 'meander'; });
+      });
+    }
+    function meanderValidLabel(info) {
+      if (!info) return '';
+      const bits = [];
+      if (info.runId) bits.push(info.runId);
+      else if (info.run) bits.push(fmtRunUtc(Date.parse(info.run)));
+      if (info.from && info.until) bits.push('érvényes ' + fmtShort(info.from) + '–' + fmtShort(info.until));
+      return bits.join(', ');
+    }
+    function meanderAttrHtml(info) {
+      if (!info) return '';
+      const attr = info.attribution || 'Adatbázis: Meteorológiai Adattár, HungaroMet Nonprofit Zrt., MEANDER, saját feldolgozás';
+      const disc = info.disclaimer || 'Tájékoztató jellegű adat, a felhasználás saját felelősségre történik.';
+      const valid = meanderValidLabel(info);
+      let h = '<div class="meander-attr">';
+      h += '<p>' + attr + (valid ? ' (' + valid + ')' : '') + '</p>';
+      h += '<p class="muted">' + disc + '</p>';
+      if (info.modified && info.modifiedNote) h += '<p class="muted">' + info.modifiedNote + '</p>';
+      h += '</div>';
+      return h;
+    }
+    function drawRouteBySource(path, windSegments, job, one) {
+      const lines = [];
+      if (!path || path.length < 2) return lines;
+      const segs = windSegments || [];
+      const weight = one ? 5 : 4;
+      let start = 0;
+      const getSrc = function (i) { return (segs[i] && segs[i].src) || 'forecast'; };
+      const n = Math.max(segs.length, 1);
+      // Ha nincs szakaszadat, egyetlen, a modell színű vonal (régi viselkedés).
+      if (!segs.length) {
+        const line = L.polyline(path, { color: job.color, weight: weight, opacity: 0.92 }).addTo(map);
+        line.bindTooltip(job.label, { sticky: true });
+        lines.push(line);
+        return lines;
+      }
+      for (let i = 1; i <= n; i++) {
+        if (i < n && getSrc(i) === getSrc(start)) continue;
+        const pts = path.slice(start, i + 1);
+        const src = getSrc(start);
+        const opt = { color: srcColor(src, job.color), weight: weight, opacity: 0.92 };
+        const dash = srcDash(src);
+        if (dash) opt.dashArray = dash;
+        const line = L.polyline(pts, opt).addTo(map);
+        line.bindTooltip(job.label + ' · ' + srcLabel(src), { sticky: true });
+        lines.push(line);
+        start = i;
+      }
+      return lines;
     }
 
     // Útvonalszámítás előtt: ha a MEANDER be van kapcsolva és az adat 5 percnél régebbi, frissítjük (nem blokkolunk hibán).
@@ -1459,7 +1599,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     // A "keverés" összefoglaló sor az eredmény alatt (a választott indulási szélforrás szerint).
-    function nowcastNote() {
+    function nowcastNote(rows) {
+      if (rows && rows.length && rows.every(function (r) { return r.meanderOnly; })) {
+        return 'Önálló MEANDER-útvonal, csak a 0–2 órás nowcast-ablakban.';
+      }
       const mode = getNowcastMode();
       if (mode === 'none') return 'Csak előrejelzési modell, semmi nem keveredik.';
       if (mode === 'meander' && meanderCoverageNow()) return 'Indulás: mérés → MEANDER (0–2 óra) → modell.';
@@ -1806,7 +1949,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
             '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label +
               (arrived ? ' <span style="opacity:0.7">cél</span>' : '') + '</td>' +
             '<td class="num">' + p.lat.toFixed(4) + ', ' + p.lon.toFixed(4) + '</td>' +
-            '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>' +
+            '<td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td>' +
           '</tr>');
           continue;
         }
@@ -1824,6 +1967,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           '<td class="num">' + Math.round(twa) + '°</td>' +
           '<td class="num">' + sog.toFixed(1) + ' kt</td>' +
           '<td class="num">' + Math.round(aw.awa) + '°</td>' +
+          '<td>' + srcLineHtml(wind.src, r.color) + srcLabel(wind.src) + '</td>' +
         '</tr>');
       }
       activeForecast = prevFc;
@@ -1832,7 +1976,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         '<div style="overflow-x:auto"><table class="wind-table" style="margin-top:6px">' +
         '<thead><tr>' +
           '<th>Modell</th><th class="num">Pozíció</th><th class="num">TWS</th>' +
-          '<th class="num">TWD</th><th class="num">TWA</th><th class="num">SOG</th><th class="num">AWA</th>' +
+          '<th class="num">TWD</th><th class="num">TWA</th><th class="num">SOG</th><th class="num">AWA</th><th>Forrás</th>' +
         '</tr></thead><tbody>' + bits.join('') + '</tbody></table></div>';
     }
 
@@ -1846,6 +1990,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       document.getElementById('scrubLegend').innerHTML = rows.map(r =>
         '<span class="legend-item"><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r.run ? ' (' + r.run + ')' : '') + '</span>'
       ).join('');
+      const srcLegEl = document.getElementById('windSourceLegend');
+      if (srcLegEl) {
+        const used = collectSources(rows);
+        srcLegEl.innerHTML = used.length ? sourceLegendHtml(used, rows[0] && rows[0].color) : '';
+        srcLegEl.style.display = used.length ? '' : 'none';
+      }
       const maxH = Math.max.apply(null, rows.map(r => r.t)) || 1;
       const el = document.getElementById('scrub');
       el.min = 0;
@@ -1973,9 +2123,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const from = cov ? cov.from : ((job.fc && job.fc.from) || (job.cover && job.cover.from));
         const startMs = window._routeStartMs;
         const clamped = !!(until && (startMs > until - 60000 || (w0 && w0.clamped)));
-        const line = L.polyline(res.path, { color: job.color, weight: one ? 5 : 4, opacity: 0.92 }).addTo(map);
-        line.bindTooltip(job.label, { sticky: true });
-        routeLines.push(line);
+        drawRouteBySource(res.path, res.windSegments, job, one).forEach(function (line) { routeLines.push(line); });
         const h = Math.floor(res.totalTime);
         const m = Math.round((res.totalTime - h) * 60);
         rows.push({
@@ -1995,7 +2143,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           from,
           run: job.fc ? (job.fc.runLabel || '') : job.meanderOnly ? (job.cover.run ? fmtRunUtc(job.cover.runMs) : '') : (window._obsUpdated ? fmtShort(Date.parse(window._obsUpdated)) : 'most'),
           fc: job.fc || null,
-          meanderOnly: !!job.meanderOnly
+          meanderOnly: !!job.meanderOnly,
+          windSegments: res.windSegments || [],
+          cover: job.cover || null
         });
       }
 
@@ -2014,16 +2164,21 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const names = ['N','ÉK','K','DK','D','DNY','NY','ÉNY'];
         return names[Math.round((((d % 360) + 360) % 360) / 45) % 8];
       };
+      const mInfo = routeUsedMeander(rows) ? getMeanderInfo() : null;
+      const usedSrc = collectSources(rows);
+      const srcLeg = sourceLegendHtml(usedSrc.length ? usedSrc : ['forecast'], best && best.color);
       status.innerHTML = `
         <strong>${target.name}</strong> • ${jobs.length} útvonal<br>
         Indulás: ${startLabel}<br>
         <div class="legend-row">${rows.map(r => `<span class="legend-item"><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}</span>`).join('')}</div>
+        <div class="legend-row">${srcLeg}</div>
         <table class="wind-table">
-          <thead><tr><th>Modell</th><th>Szél induláskor</th><th>Előrejelzés</th><th>ETA</th><th>Táv</th><th>Cél</th></tr></thead>
+          <thead><tr><th>Modell</th><th>Szél induláskor</th><th>Szélforrás</th><th>Előrejelzés</th><th>ETA</th><th>Táv</th><th>Cél</th></tr></thead>
           <tbody>
             ${rows.map(r => `<tr${r.clamped ? ' style="background:#422006"' : ''}>
               <td><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}${r === best ? ' <b>leggyorsabb</b>' : ''}</td>
               <td>${r.wind ? (r.wind.spd.toFixed(0) + ' kt ' + dirTxt(r.wind.dir) + ' (' + Math.round(r.wind.dir) + '°)') : '—'}${r.clamped ? ' *' : ''}</td>
+              <td>${formatSourceRuns(r.windSegments, r.t)}${(r.meanderOnly || (r.windSegments || []).some(s => s.src === 'meander')) && mInfo ? '<br><span style="opacity:0.85;font-size:0.92em">' + meanderValidLabel(mInfo) + '</span>' : ''}</td>
               <td>${r.until ? ('→ ' + fmtShort(r.until)) : 'met.hu most'}</td>
               <td>${r.eta}</td>
               <td>${r.nm.toFixed(1)} NM</td>
@@ -2033,8 +2188,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         </table>
         <span style="font-size:0.8rem;opacity:0.85;">
           ${one ? 'Isochrone görbék. ' : ''}
-          ${nowcastNote()}
+          ${nowcastNote(rows)}
         </span>
+        ${mInfo ? meanderAttrHtml(mInfo) : ''}
         ${skipped.length ? ('<div class="warn">Kihagyva (nincs adat az indulásra): ' + skipped.join('; ') + '.</div>') : ''}
         ${clampedRows.length ? ('<div class="warn">Sárga: az indulás (' + startLabel + ') kívül esik a modellből. ' + clampedRows.map(r => r.label + ' csak ' + fmtShort(r.until) + '-ig tart').join('; ') + '.</div>') : ''}
       `;

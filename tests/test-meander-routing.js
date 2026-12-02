@@ -306,7 +306,8 @@ async function chromeTests() {
   const realJson = fs.existsSync(REAL_JSON) ? fs.readFileSync(REAL_JSON, 'utf8') : null;
   const DISCLAIMER = 'Teszt jogi nyilatkozat: a származtatott adat tájékoztató jellegű.';
   let switchMode = 'on';
-  const withDisc = realJson ? JSON.stringify(Object.assign(JSON.parse(realJson), { disclaimer: DISCLAIMER })) : null;
+  const MODIFIED_NOTE = 'Módosított adat: teszt (NSC-15).';
+  const withDisc = realJson ? JSON.stringify(Object.assign(JSON.parse(realJson), { disclaimer: DISCLAIMER, modified: true, modifiedNote: MODIFIED_NOTE })) : null;
   const extra = {
     '/_t/broken.json': '{"schema": 99}',
     '/_t/disabled.json': '{"disabled": true}',
@@ -380,7 +381,9 @@ async function chromeTests() {
       let info = JSON.parse(await chrome.ev(`JSON.stringify(getMeanderInfo())`));
       check('attribution() elérhető', info && /Meteorológiai Adattár, HungaroMet/.test(info.attribution), JSON.stringify(info));
       check('disclaimer elérhető a JSON-ból', info && info.disclaimer === DISCLAIMER, JSON.stringify(info));
+      check('modified és modifiedNote elérhető a JSON-ból', info && info.modified === true && info.modifiedNote === MODIFIED_NOTE, JSON.stringify(info));
       check('getMeanderInfo: run azonosító', info && info.runId === '20261202_1000');
+      check('getMeanderInfo: érvényességi idő', info && Number.isFinite(info.from) && Number.isFinite(info.until) && info.until > info.from, JSON.stringify(info));
       switchMode = 'off';
       await chrome.ev(`(async () => { meanderLoadedAt = 0; await ensureMeanderFresh(); return 1; })()`);
       check('kill switch menet közben (503 a frissítésnél): a provider eldobva', await chrome.ev(`meanderProvider === null && getMeanderInfo() === null`));

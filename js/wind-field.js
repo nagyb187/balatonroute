@@ -89,6 +89,8 @@
       generatedAt: doc.generatedAt || null,
       attribution: doc.attribution || null,
       disclaimer: typeof doc.disclaimer === 'string' && doc.disclaimer ? doc.disclaimer : null,
+      modified: doc.modified === true,
+      modifiedNote: typeof doc.modifiedNote === 'string' && doc.modifiedNote ? doc.modifiedNote : null,
       source: doc.source || null,
       bbox: doc.bbox || null
     };
@@ -256,8 +258,10 @@
       // A futás (analízis) kora ms-ban; null, ha nincs betöltött adat.
       ageMs: function (nowMs) { return data && isFinite(data.runMs) ? (nowMs == null ? Date.now() : nowMs) - data.runMs : null; },
       attribution: function () { return data ? data.attribution : null; },
-      // A forrásmegjelölés és a jogi nyilatkozat (disclaimer) a JSON-ból, a felületen megjelenítéshez (NSC-15).
+      // A forrásmegjelölés és a jogi mezők (disclaimer, modified, modifiedNote) a JSON-ból, a felületen (NSC-15).
       disclaimer: function () { return data ? data.disclaimer : null; },
+      modified: function () { return data ? !!data.modified : null; },
+      modifiedNote: function () { return data ? data.modifiedNote : null; },
       // Az adat eldobása (kill switch): utána isLoaded() == false.
       clear: function () { data = null; },
       lastError: function () { return lastError; }
@@ -382,6 +386,41 @@
     return res;
   }
 
+
+  // Szakaszonkénti szélforrás megjelenítése (NSC-15): címke, szín, vonalstílus, összefüggő szakaszok.
+  var SRC_LABEL_HU = { obs: 'mért', meander: 'MEANDER', forecast: 'előrejelzés', 'default': 'alapértelmezett' };
+  var SRC_LABEL_EN = { obs: 'measured', meander: 'MEANDER', forecast: 'forecast', 'default': 'default' };
+  var SRC_COLOR = { obs: '#94a3b8', meander: '#10b981', forecast: null, 'default': '#64748b' };
+  var SRC_DASH = { obs: '3 6', meander: '8 6' };
+
+  function sourceLabel(src, lang) {
+    var map = lang === 'en' ? SRC_LABEL_EN : SRC_LABEL_HU;
+    return map[src] || src || map['default'];
+  }
+  function sourceColor(src, fallback) {
+    var c = SRC_COLOR[src];
+    return c || fallback || SRC_COLOR['default'];
+  }
+  function sourceDash(src) {
+    return SRC_DASH[src] || null;
+  }
+  // Összefüggő, azonos forrású szakaszok. segments[i].t a szakasz kezdete (óra); totalTime a cél ideje.
+  function sourceRuns(segments, totalTime) {
+    var runs = [];
+    if (!segments || !segments.length) return runs;
+    var i = 0;
+    while (i < segments.length) {
+      var src = segments[i].src || 'default';
+      var t0 = segments[i].t;
+      var j = i + 1;
+      while (j < segments.length && (segments[j].src || 'default') === src) j++;
+      var t1 = j < segments.length ? segments[j].t : (totalTime != null ? totalTime : segments[j - 1].t);
+      runs.push({ src: src, t0: t0, t1: t1, n: j - i });
+      i = j;
+    }
+    return runs;
+  }
+
   var api = {
     createMeanderProvider: createMeanderProvider,
     fromFunction: fromFunction,
@@ -391,6 +430,10 @@
     composeMeanderWind: composeMeanderWind,
     arcBlend: arcBlend,
     dominantSource: dominantSource,
+    sourceLabel: sourceLabel,
+    sourceColor: sourceColor,
+    sourceDash: sourceDash,
+    sourceRuns: sourceRuns,
     STALE_AFTER_MS: STALE_AFTER_MS,
     DEFAULT_ANCHOR_HOURS: DEFAULT_ANCHOR_HOURS,
     DEFAULT_EDGE_HOURS: DEFAULT_EDGE_HOURS,

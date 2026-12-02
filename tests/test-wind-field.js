@@ -257,12 +257,23 @@ async function loadTests() {
   const qd = WF.createMeanderProvider({ url: 'http://x.test/', fetch: fakeFetch({ ok: true, status: 200, json: () => Promise.resolve(Object.assign({}, makeDoc(), { disclaimer: 'Jogi nyilatkozat' })) }) });
   await qd.load();
   check('disclaimer() from the document', qd.disclaimer() === 'Jogi nyilatkozat');
+  check('modified() is false when the document has none', q.modified() === false);
+  const qm = WF.createMeanderProvider({ url: 'http://x.test/', fetch: fakeFetch({ ok: true, status: 200, json: () => Promise.resolve(Object.assign({}, makeDoc(), {
+    disclaimer: 'Jogi nyilatkozat',
+    modified: true,
+    modifiedNote: 'Módosított adat: teszt.'
+  })) }) });
+  await qm.load();
+  check('modified() from the document', qm.modified() === true);
+  check('modifiedNote() from the document', qm.modifiedNote() === 'Módosított adat: teszt.');
   err = null; try { await qd.load({ fetch: fakeFetch({ ok: false, status: 503, json: () => Promise.resolve({}) }) }); } catch (e) { err = e; }
   check('load(): HTTP 503 error carries .status', err && err.status === 503);
   err = null; try { await qd.load({ fetch: fakeFetch({ ok: true, status: 200, json: () => Promise.resolve({ disabled: true }) }) }); } catch (e) { err = e; }
   check('load(): {disabled:true} rejects with .disabled', err && err.disabled === true);
   qd.clear();
-  check('clear() drops the data (kill switch)', !qd.isLoaded() && qd.getWindAt(46.9, 17.1, T0) === null && qd.attribution() === null && qd.disclaimer() === null);
+  check('clear() drops the data (kill switch)', !qd.isLoaded() && qd.getWindAt(46.9, 17.1, T0) === null && qd.attribution() === null && qd.disclaimer() === null && qd.modified() === null && qd.modifiedNote() === null);
+  qm.clear();
+  check('clear() also drops modified fields', !qm.isLoaded() && qm.modified() === null && qm.modifiedNote() === null);
 
   // real HTTP round trip with a static copy served like `wrangler dev` would (global fetch of node)
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(doc)); });
@@ -349,6 +360,28 @@ async function loadTests() {
   } else {
     console.log('skip real-data smoke test (no ' + real + ')');
   }
+}
+
+
+// ---------------------------------------------------------------- source helpers (NSC-15)
+{
+  check('sourceLabel HU: obs/meander/forecast', WF.sourceLabel('obs') === 'mért' && WF.sourceLabel('meander') === 'MEANDER' && WF.sourceLabel('forecast') === 'előrejelzés');
+  check('sourceLabel EN', WF.sourceLabel('obs', 'en') === 'measured' && WF.sourceLabel('forecast', 'en') === 'forecast');
+  check('sourceColor: obs and meander are fixed, forecast uses fallback', WF.sourceColor('obs') === '#94a3b8' && WF.sourceColor('meander') === '#10b981' && WF.sourceColor('forecast', '#3b82f6') === '#3b82f6');
+  check('sourceDash: obs dotted, meander dashed, forecast solid', WF.sourceDash('obs') === '3 6' && WF.sourceDash('meander') === '8 6' && WF.sourceDash('forecast') === null);
+  const segs = [
+    { src: 'obs', t: 0 },
+    { src: 'obs', t: 0.1 },
+    { src: 'meander', t: 0.2 },
+    { src: 'meander', t: 0.8 },
+    { src: 'forecast', t: 1.6 }
+  ];
+  const runs = WF.sourceRuns(segs, 3);
+  check('sourceRuns merges contiguous sources and uses totalTime as last end',
+    runs.length === 3 && runs[0].src === 'obs' && runs[0].n === 2 && runs[0].t0 === 0 && runs[0].t1 === 0.2
+    && runs[1].src === 'meander' && runs[1].t0 === 0.2 && runs[1].t1 === 1.6
+    && runs[2].src === 'forecast' && runs[2].t0 === 1.6 && runs[2].t1 === 3);
+  check('sourceRuns: empty input', WF.sourceRuns([]).length === 0 && WF.sourceRuns(null).length === 0);
 }
 
 loadTests().then(() => {
