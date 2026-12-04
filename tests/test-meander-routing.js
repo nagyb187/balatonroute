@@ -542,11 +542,64 @@ async function chromeTests() {
       runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden,
       fc: (document.getElementById('meanderFcStatus') || {}).textContent }); })()`));
     check('vezérlők: friss MEANDER mellett a MEANDER-opció és az önálló jelölő engedélyezett', !ui1.optDisabled && !ui1.cbDisabled && ui1.hint === '', JSON.stringify(ui1));
-    check('vezérlők: a letöltés alatt a MEANDER-ablak (11:00–13:00), station módban is', ui1.fc === 'MEANDER: 11:00–13:00 (HungaroMet, óránként frissül)', JSON.stringify(ui1));
+    check('vezérlők: a letöltés alatt a MEANDER-sor üres betöltéskor (nincs kijelölés, nincs letöltés)', ui1.fc === '', JSON.stringify(ui1));
     check('vezérlők: óránkénti közlés a MEANDER-opció mellett', /óránként egy MEANDER-futást közölnek/.test(ui1.cadence || '') && /HH:10 UTC/.test(ui1.cadence || '') && /20 perccel később/.test(ui1.cadence || ''), JSON.stringify(ui1));
     check('vezérlők: a futás ideje Budapest szerint (10:00 UTC = 11:00)', ui1.run === 'Legutóbbi MEANDER-futás: 11:00 (frissül óránként)' && !ui1.runHidden, JSON.stringify(ui1));
     check('vezérlők: az alapérték a station (mostani működés)', ui1.def === 'station');
+    const WIN = 'MEANDER: 11:00–13:00 (HungaroMet, óránként frissül)';
+    const STALE = 'MEANDER: az adat elavult (11:00–13:00).';
+    const visSel = JSON.parse(await chrome.ev(`(() => {
+      const out = {};
+      const read = () => (document.getElementById('meanderFcStatus') || {}).textContent || '';
+      const set = (cb, mode) => {
+        document.getElementById('useMeander').checked = !!cb;
+        document.getElementById('nowcastMode').value = mode;
+      };
+      set(true, 'station');
+      updateMeanderFcStatus();
+      out.selNoDl = read();
+      set(false, 'meander');
+      updateMeanderFcStatus();
+      out.modeNoDl = read();
+      set(false, 'station');
+      noteMeanderFcDownload();
+      out.dlUnselected = read();
+      set(true, 'station');
+      noteMeanderFcDownload();
+      out.dlStandalone = read();
+      set(false, 'station');
+      updateMeanderFcStatus();
+      out.unselectedAfter = read();
+      set(true, 'station');
+      updateMeanderFcStatus();
+      out.reselected = read();
+      set(false, 'meander');
+      updateMeanderFcStatus();
+      out.dlNowcast = read();
+      set(true, 'meander');
+      updateMeanderFcStatus();
+      out.dlBoth = read();
+      set(false, 'station');
+      meanderFcDownloaded = false;
+      updateMeanderFcStatus();
+      out.reset = read();
+      return JSON.stringify(out);
+    })()`));
+    check('fcStatus: kijelölve, letöltés nélkül üres (önálló és keverés)', visSel.selNoDl === '' && visSel.modeNoDl === '', JSON.stringify(visSel));
+    check('fcStatus: letöltés kijelölés nélkül üres', visSel.dlUnselected === '', JSON.stringify(visSel));
+    check('fcStatus: önálló MEANDER + letöltés mutatja az ablakot', visSel.dlStandalone === WIN, JSON.stringify(visSel));
+    check('fcStatus: kijelölés levétele után a sor eltűnik', visSel.unselectedAfter === '', JSON.stringify(visSel));
+    check('fcStatus: újrakijelölés letöltés után újra mutatja', visSel.reselected === WIN, JSON.stringify(visSel));
+    check('fcStatus: MEANDER keverése + letöltés mutatja az ablakot', visSel.dlNowcast === WIN && visSel.dlBoth === WIN, JSON.stringify(visSel));
     await chrome.ev(`window.__NOW = ${Date.parse('2026-12-02T10:00:00Z') + 100 * MIN}; 1`);
+    const staleBefore = JSON.parse(await chrome.ev(`(() => {
+      document.getElementById('nowcastMode').value = 'meander';
+      document.getElementById('useMeander').checked = true;
+      meanderFcDownloaded = true;
+      updateMeanderFcStatus();
+      return JSON.stringify({ fc: (document.getElementById('meanderFcStatus') || {}).textContent });
+    })()`));
+    check('fcStatus: elavult adat kijelölve és letöltve után jelez', staleBefore.fc === STALE, JSON.stringify(staleBefore));
     const ui2 = JSON.parse(await chrome.ev(`(() => { document.getElementById('nowcastMode').value = 'meander'; document.getElementById('useMeander').checked = true; updateMeanderControls(); return JSON.stringify({
       optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled,
       cbDisabled: document.getElementById('useMeander').disabled, cbChecked: document.getElementById('useMeander').checked,
@@ -555,13 +608,13 @@ async function chromeTests() {
       runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden,
       fc: (document.getElementById('meanderFcStatus') || {}).textContent }); })()`));
     check('vezérlők: elavult MEANDER -> opció tiltva, jelölő tiltva, a kijelölés visszaáll station-ra', ui2.optDisabled && ui2.cbDisabled && !ui2.cbChecked && ui2.val === 'station' && /MEANDER/.test(ui2.hint), JSON.stringify(ui2));
-    check('vezérlők: elavult MEANDER a letöltés alatt is jelez', ui2.fc === 'MEANDER: az adat elavult (11:00–13:00).', JSON.stringify(ui2));
+    check('vezérlők: elavult MEANDER a letöltés alatt nem látszik, ha a kijelölés visszaáll', ui2.fc === '', JSON.stringify(ui2));
     check('vezérlők: elavult adatnál is látszik a legutóbbi futás ideje', ui2.run === 'Legutóbbi MEANDER-futás: 11:00 (frissül óránként)' && !ui2.runHidden, JSON.stringify(ui2));
     await chrome.ev(`window.__NOW = ${NOW}; 1`);
     await openPage(chrome, base, '', false);
     const ui3 = JSON.parse(await chrome.ev(`JSON.stringify({ optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled, cbDisabled: document.getElementById('useMeander').disabled, hint: document.getElementById('meanderHint').textContent, cadence: (document.getElementById('meanderCadenceNote') || {}).textContent, runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden, run: (document.getElementById('meanderRunInfo') || {}).textContent, fc: (document.getElementById('meanderFcStatus') || {}).textContent })`));
     check('vezérlők: BR_MEANDER_URL üres -> MEANDER-opció és jelölő tiltva, tájékoztató szöveg', ui3.optDisabled && ui3.cbDisabled && /nincs bekapcsolva/.test(ui3.hint), JSON.stringify(ui3));
-    check('vezérlők: kikapcsolt MEANDER a letöltés alatt is jelez', ui3.fc === 'MEANDER: ki van kapcsolva.', JSON.stringify(ui3));
+    check('vezérlők: kikapcsolt MEANDER a letöltés alatt nem jelez, ha nincs kijelölve', ui3.fc === '', JSON.stringify(ui3));
     check('vezérlők: adat nélkül is ott az óránkénti magyarázat, futásidő rejtve', /óránként egy MEANDER-futást közölnek/.test(ui3.cadence || '') && ui3.runHidden && !ui3.run, JSON.stringify(ui3));
     // megosztási link: csak nem alap mód kerül bele
     const sh = JSON.parse(await chrome.ev(`(() => { window._nowcastMode = 'none'; const a = buildShareQuery({}); window._nowcastMode = 'station'; const b = buildShareQuery({}); return JSON.stringify({ a, b }); })()`));

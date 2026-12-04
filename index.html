@@ -1232,9 +1232,16 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     async function loadForecast() {
       const status = document.getElementById('fcStatus');
       const inputs = selectedModelInputs();
-      if (!inputs.length) {
+      if (!inputs.length && !meanderIsSelected()) {
         tell('Jelölj ki legalább egy előrejelzési modellt a letöltéshez.');
         status.textContent = 'Nincs kijelölt modell.';
+        meanderFcDownloaded = false;
+        updateMeanderFcStatus();
+        return;
+      }
+      if (!inputs.length) {
+        // Csak a MEANDER van kijelölve: a sor a már betöltött adatból frissül, új Worker-hívás nélkül.
+        noteMeanderFcDownload();
         return;
       }
       const grid = forecastGrid();
@@ -1259,8 +1266,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         bits.push((inp ? inp.dataset.label : k) + ' → ' + fmtShort(forecasts[k].until));
       }
       if (bits.length) status.textContent += ' • érvényes: ' + bits.join('; ');
-      // A már betöltött MEANDER-adatot csak megjelenítjük, új letöltés nélkül.
-      updateMeanderFcStatus();
+      // A már betöltött MEANDER-adatot csak akkor mutatjuk, ha ki van választva; új Worker-hívás nincs.
+      noteMeanderFcDownload();
       if (bad.length) tell((ok.length ? 'Nem minden modell jött le:\n' : 'Egy modell sem jött le:\n') + bad.join('\n'));
     }
 
@@ -1481,6 +1488,20 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       return formatMeanderRunClock(null, new Date(ms).toISOString());
     }
     // A letöltés gomb alatti MEANDER-sor: a futás idejétől az utolsó előrejelzési lépésig (általában +120 perc).
+    // Ugyanúgy, mint a többi modellnél: csak akkor látszik, ha a MEANDER ki van választva
+    // (önálló jelölő és/vagy nowcast mód: meander) ÉS a letöltés gombot megnyomták.
+    function meanderIsSelected() {
+      const cb = document.getElementById('useMeander');
+      if (cb && cb.checked) return true;
+      const sel = document.getElementById('nowcastMode');
+      if (sel && sel.value === 'meander') return true;
+      return false;
+    }
+    let meanderFcDownloaded = false;
+    function noteMeanderFcDownload() {
+      meanderFcDownloaded = meanderIsSelected();
+      updateMeanderFcStatus();
+    }
     function meanderFcStatusTextFrom(opts) {
       opts = opts || {};
       const url = (opts.url || '').trim();
@@ -1516,7 +1537,18 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
     function updateMeanderFcStatus() {
       const el = document.getElementById('meanderFcStatus');
-      if (el) el.textContent = meanderFcStatusText();
+      if (!el) return;
+      if (!meanderIsSelected() || !meanderFcDownloaded) {
+        el.textContent = '';
+        return;
+      }
+      el.textContent = meanderFcStatusText();
+    }
+    function initMeanderFcStatusUi() {
+      const cb = document.getElementById('useMeander');
+      if (cb) cb.addEventListener('change', updateMeanderFcStatus);
+      const sel = document.getElementById('nowcastMode');
+      if (sel) sel.addEventListener('change', updateMeanderFcStatus);
     }
 
     // NSC-15 felirathoz: forrásmegjelölés + jogi nyilatkozat + futás (null, ha a MEANDER nincs használatban).
@@ -3195,6 +3227,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
 
     initMap();
+    initMeanderFcStatusUi();
     loadMeander();
     initDonateUI();
     initShareUI();
