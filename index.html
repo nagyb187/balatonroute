@@ -388,6 +388,7 @@
       </div>
       <button class="btn-success" onclick="loadForecast()">Kijelölt modellek letöltése</button>
       <div class="status" id="fcStatus">A met.hu mérés a csúszkán beállított ideig keveredik a modellel, ha le van töltve és az indulás most van.</div>
+      <div class="status" id="meanderFcStatus"></div>
     </div>
     <div class="card">
       <div id="shareNotice" hidden></div>
@@ -1258,6 +1259,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         bits.push((inp ? inp.dataset.label : k) + ' → ' + fmtShort(forecasts[k].until));
       }
       if (bits.length) status.textContent += ' • érvényes: ' + bits.join('; ');
+      // A már betöltött MEANDER-adatot csak megjelenítjük, új letöltés nélkül.
+      updateMeanderFcStatus();
       if (bad.length) tell((ok.length ? 'Nem minden modell jött le:\n' : 'Egy modell sem jött le:\n') + bad.join('\n'));
     }
 
@@ -1473,6 +1476,48 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const clock = formatMeanderRunClock(runId, runIso);
       return clock ? ('Legutóbbi MEANDER-futás: ' + clock + ' (frissül óránként)') : '';
     }
+    function formatMeanderClockMs(ms) {
+      if (!ms || !isFinite(ms)) return '';
+      return formatMeanderRunClock(null, new Date(ms).toISOString());
+    }
+    // A letöltés gomb alatti MEANDER-sor: a futás idejétől az utolsó előrejelzési lépésig (általában +120 perc).
+    function meanderFcStatusTextFrom(opts) {
+      opts = opts || {};
+      const url = (opts.url || '').trim();
+      if (!url) return 'MEANDER: ki van kapcsolva.';
+      if (!opts.loaded) return 'MEANDER: most nem elérhető.';
+      const from = formatMeanderRunClock(opts.runId, opts.run) || formatMeanderClockMs(opts.from);
+      let untilMs = opts.until;
+      if (!untilMs && opts.run) {
+        const r = Date.parse(opts.run);
+        if (isFinite(r)) untilMs = r + 120 * 60000;
+      }
+      const until = formatMeanderClockMs(untilMs);
+      const window = (from && until) ? (from + '–' + until) : '';
+      if (opts.usable) {
+        return window
+          ? ('MEANDER: ' + window + ' (HungaroMet, óránként frissül)')
+          : 'MEANDER: van adat (HungaroMet, óránként frissül)';
+      }
+      return window ? ('MEANDER: az adat elavult (' + window + ').') : 'MEANDER: az adat elavult.';
+    }
+    function meanderFcStatusText() {
+      const url = (window.BR_MEANDER_URL || '').trim();
+      const info = (meanderProvider && meanderProvider.isLoaded()) ? getMeanderInfo() : null;
+      return meanderFcStatusTextFrom({
+        url: url,
+        loaded: !!info,
+        usable: !!(info && info.usable),
+        runId: info && info.runId,
+        run: info && info.run,
+        from: info && info.from,
+        until: info && info.until
+      });
+    }
+    function updateMeanderFcStatus() {
+      const el = document.getElementById('meanderFcStatus');
+      if (el) el.textContent = meanderFcStatusText();
+    }
 
     // NSC-15 felirathoz: forrásmegjelölés + jogi nyilatkozat + futás (null, ha a MEANDER nincs használatban).
     function getMeanderInfo() {
@@ -1516,6 +1561,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         runEl.textContent = label;
         runEl.hidden = !label;
       }
+      updateMeanderFcStatus();
       setMeanderSourceVisible(usable);
     }
 
