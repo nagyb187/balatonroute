@@ -46,8 +46,23 @@ vm.createContext(blendCtx);
 vm.runInContext(blendSrc[0] + '\nthis.blendWind = blendWind;', blendCtx);
 const blendWind = blendCtx.blendWind;
 
+const clockSrc = html.match(/function formatMeanderRunClock\(runId, runIso\) \{[\s\S]*?\n    \}\n    function meanderRunLabel\(runId, runIso\) \{[\s\S]*?\n    \}/);
+if (!clockSrc) throw new Error('formatMeanderRunClock / meanderRunLabel nem található az index.html-ben');
+const clockCtx = {};
+vm.createContext(clockCtx);
+vm.runInContext(clockSrc[0] + '\nthis.formatMeanderRunClock = formatMeanderRunClock; this.meanderRunLabel = meanderRunLabel;', clockCtx);
+
 function unitTests() {
   console.log('--- A) egységtesztek');
+  check('futásóra: 07:00 UTC télen = 08:00 Budapest', clockCtx.formatMeanderRunClock('20261204_0700') === '08:00');
+  check('futásóra: run ISO mezőből is', clockCtx.formatMeanderRunClock(null, '2026-12-04T07:00:00.000Z') === '08:00');
+  check('futásóra: 07:00 UTC nyáron = 09:00 Budapest', clockCtx.formatMeanderRunClock('20260704_0700') === '09:00');
+  check('futásfelirat helyi idővel', clockCtx.meanderRunLabel('20261204_0700') === 'Legutóbbi MEANDER-futás: 08:00 (frissül óránként)');
+  check('futásfelirat üres adatnál üres', clockCtx.meanderRunLabel('', null) === '');
+  const howto = fs.readFileSync(path.join(ROOT, 'howto.html'), 'utf8');
+  check('howto: 10 perces belső vs óránkénti nyílt adat',
+    /A met\.hu belső rendszere tízpercenként készít új analízist, a nyílt adatportál viszont csak óránként közli, ezért a tervező is óránként frissül\./.test(howto));
+
   const cover = { from: Date.parse('2026-12-02T10:00:00Z'), until: Date.parse('2026-12-02T12:00:00Z') };
   const obs = { spd: 12, dir: 200 };
   const m = { spd: 8, dir: 250 };
@@ -511,19 +526,28 @@ async function chromeTests() {
     const ui1 = JSON.parse(await chrome.ev(`(() => { updateMeanderControls(); return JSON.stringify({
       optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled,
       cbDisabled: document.getElementById('useMeander').disabled, hint: document.getElementById('meanderHint').textContent,
-      def: document.getElementById('nowcastMode').value }); })()`));
+      def: document.getElementById('nowcastMode').value,
+      cadence: (document.getElementById('meanderCadenceNote') || {}).textContent,
+      run: (document.getElementById('meanderRunInfo') || {}).textContent,
+      runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden }); })()`));
     check('vezérlők: friss MEANDER mellett a MEANDER-opció és az önálló jelölő engedélyezett', !ui1.optDisabled && !ui1.cbDisabled && ui1.hint === '', JSON.stringify(ui1));
+    check('vezérlők: óránkénti közlés a MEANDER-opció mellett', /óránként egy MEANDER-futást közölnek/.test(ui1.cadence || '') && /HH:10 UTC/.test(ui1.cadence || '') && /20 perccel később/.test(ui1.cadence || ''), JSON.stringify(ui1));
+    check('vezérlők: a futás ideje Budapest szerint (10:00 UTC = 11:00)', ui1.run === 'Legutóbbi MEANDER-futás: 11:00 (frissül óránként)' && !ui1.runHidden, JSON.stringify(ui1));
     check('vezérlők: az alapérték a station (mostani működés)', ui1.def === 'station');
     await chrome.ev(`window.__NOW = ${Date.parse('2026-12-02T10:00:00Z') + 100 * MIN}; 1`);
     const ui2 = JSON.parse(await chrome.ev(`(() => { document.getElementById('nowcastMode').value = 'meander'; document.getElementById('useMeander').checked = true; updateMeanderControls(); return JSON.stringify({
       optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled,
       cbDisabled: document.getElementById('useMeander').disabled, cbChecked: document.getElementById('useMeander').checked,
-      val: document.getElementById('nowcastMode').value, hint: document.getElementById('meanderHint').textContent }); })()`));
+      val: document.getElementById('nowcastMode').value, hint: document.getElementById('meanderHint').textContent,
+      run: (document.getElementById('meanderRunInfo') || {}).textContent,
+      runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden }); })()`));
     check('vezérlők: elavult MEANDER -> opció tiltva, jelölő tiltva, a kijelölés visszaáll station-ra', ui2.optDisabled && ui2.cbDisabled && !ui2.cbChecked && ui2.val === 'station' && /MEANDER/.test(ui2.hint), JSON.stringify(ui2));
+    check('vezérlők: elavult adatnál is látszik a legutóbbi futás ideje', ui2.run === 'Legutóbbi MEANDER-futás: 11:00 (frissül óránként)' && !ui2.runHidden, JSON.stringify(ui2));
     await chrome.ev(`window.__NOW = ${NOW}; 1`);
     await openPage(chrome, base, '', false);
-    const ui3 = JSON.parse(await chrome.ev(`JSON.stringify({ optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled, cbDisabled: document.getElementById('useMeander').disabled, hint: document.getElementById('meanderHint').textContent })`));
+    const ui3 = JSON.parse(await chrome.ev(`JSON.stringify({ optDisabled: document.querySelector('#nowcastMode option[value=meander]').disabled, cbDisabled: document.getElementById('useMeander').disabled, hint: document.getElementById('meanderHint').textContent, cadence: (document.getElementById('meanderCadenceNote') || {}).textContent, runHidden: !!(document.getElementById('meanderRunInfo') || {}).hidden, run: (document.getElementById('meanderRunInfo') || {}).textContent })`));
     check('vezérlők: BR_MEANDER_URL üres -> MEANDER-opció és jelölő tiltva, tájékoztató szöveg', ui3.optDisabled && ui3.cbDisabled && /nincs bekapcsolva/.test(ui3.hint), JSON.stringify(ui3));
+    check('vezérlők: adat nélkül is ott az óránkénti magyarázat, futásidő rejtve', /óránként egy MEANDER-futást közölnek/.test(ui3.cadence || '') && ui3.runHidden && !ui3.run, JSON.stringify(ui3));
     // megosztási link: csak nem alap mód kerül bele
     const sh = JSON.parse(await chrome.ev(`(() => { window._nowcastMode = 'none'; const a = buildShareQuery({}); window._nowcastMode = 'station'; const b = buildShareQuery({}); return JSON.stringify({ a, b }); })()`));
     check('megosztási link: nm=none benne van, station esetén nincs', /(^|&)nm=none(&|$)/.test(sh.a) && !/(^|&)nm=/.test(sh.b), JSON.stringify(sh));

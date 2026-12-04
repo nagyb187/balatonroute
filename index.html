@@ -86,6 +86,14 @@
     }
     .meander-attr p { margin: 0 0 4px; }
     .meander-attr .muted { color: #94a3b8; }
+    .meander-cadence {
+      margin: 8px 0 0;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: #94a3b8;
+    }
+    .meander-cadence p { margin: 0 0 4px; }
+    .meander-cadence #meanderRunInfo { color: #cbd5e1; }
 
     .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
     a.btn-donate {
@@ -359,6 +367,10 @@
           </select>
           <div class="status" id="meanderHint"></div>
         </div>
+      </div>
+      <div class="meander-cadence" id="meanderCadence">
+        <p id="meanderCadenceNote">A HungaroMet nyílt adatai óránként egy MEANDER-futást közölnek (kb. HH:10 UTC); a tervezőn ez kb. 20 perccel később érhető el.</p>
+        <p id="meanderRunInfo" hidden></p>
       </div>
       <div class="row" style="margin-top:8px;">
         <div>
@@ -1439,6 +1451,29 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
     }
 
+    // A MEANDER-futás ideje Európa/Budapest helyi időben (a run / runId UTC-ből).
+    function formatMeanderRunClock(runId, runIso) {
+      let d = runIso ? new Date(runIso) : null;
+      if (!d || !isFinite(d.getTime())) {
+        const m = String(runId || '').match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})$/);
+        if (m) d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0));
+      }
+      if (!d || !isFinite(d.getTime())) return '';
+      const parts = new Intl.DateTimeFormat('hu-HU', {
+        timeZone: 'Europe/Budapest', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(d);
+      let hour = '00', minute = '00';
+      for (const p of parts) {
+        if (p.type === 'hour') hour = String(p.value).padStart(2, '0');
+        if (p.type === 'minute') minute = String(p.value).padStart(2, '0');
+      }
+      return hour + ':' + minute;
+    }
+    function meanderRunLabel(runId, runIso) {
+      const clock = formatMeanderRunClock(runId, runIso);
+      return clock ? ('Legutóbbi MEANDER-futás: ' + clock + ' (frissül óránként)') : '';
+    }
+
     // NSC-15 felirathoz: forrásmegjelölés + jogi nyilatkozat + futás (null, ha a MEANDER nincs használatban).
     function getMeanderInfo() {
       if (!meanderProvider || !meanderProvider.isLoaded()) return null;
@@ -1474,6 +1509,13 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (hint) hint.textContent = usable ? '' : ((window.BR_MEANDER_URL || '').trim()
         ? 'A MEANDER most nem elérhető (nincs érvényes, friss adat).'
         : 'A MEANDER még nincs bekapcsolva.');
+      const runEl = document.getElementById('meanderRunInfo');
+      if (runEl) {
+        const info = (meanderProvider && meanderProvider.isLoaded()) ? getMeanderInfo() : null;
+        const label = info ? meanderRunLabel(info.runId, info.run) : '';
+        runEl.textContent = label;
+        runEl.hidden = !label;
+      }
       setMeanderSourceVisible(usable);
     }
 
