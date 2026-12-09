@@ -968,6 +968,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     // n = (éles−10)·tan(éles)·π/180 (éles interpolált, fokban). Így a szél felé mutató
     // VMG pontosan az éles TWA-n a legnagyobb (a bizonyítvány értéke). Minden polárra érvényes.
     const NO_GO_TWA = 10;
+    // Ha a run szög ennél (fokban) közelebb van a tábla utolsó használt szögéhez, a bőszeles parabola-illesztés instabil.
+    const C2_FIT_GAP_DEG = 2;
+    // Biztonsági plafon: a hajósebesség nem lehet nagyobb az adott szélben a polár legnagyobb sebességénél (+2%).
+    const POLAR_CAP_FACTOR = 1.02;
 
     function polarWindIdx(polar, windKt) {
       const winds = polar.winds;
@@ -1022,6 +1026,11 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const rA = (twa - angles[k]) / (angles[k + 1] - angles[k]);
         s = spAt(k) + rA * (spAt(k + 1) - spAt(k));
       }
+      // Plafon: a táblázat (és a bizonylat cirkáló/bőszeles pontja) legnagyobb sebessége ebben a szélben.
+      let cap = beatSpd;
+      for (let i = 0; i < angles.length; i++) cap = Math.max(cap, spAt(i));
+      if (c2 && c2.runSpd > 0) cap = Math.max(cap, c2.runSpd);
+      if (cap > 0 && s > cap * POLAR_CAP_FACTOR) s = cap * POLAR_CAP_FACTOR;
       return { speed: s, vmg: s * Math.cos(twa * Math.PI / 180) };
     }
 
@@ -1089,9 +1098,28 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
               const runSpd = runVmg / Math.abs(cRun);
               const V2 = s2 * Math.abs(Math.cos(a2 * d2r));
               const dth = (a2 - run) * d2r;
-              const A = Math.abs(dth) < 1e-15 ? 0 : (V2 - runVmg) / (dth * dth);
+              let A = Math.abs(dth) < 1e-15 ? 0 : (V2 - runVmg) / (dth * dth);
+              // A bőszeles VMG-parabola csúcsa a run szög. Ha a run szög alig van a tábla utolsó használt
+              // szöge fölött (pl. Aiolos ~7,8–9,5 kt: run ≈ 150,0–151,6°, a2 = 150°), az A-ban közel nullával
+              // osztunk, és az előjele is véletlenszerű: a VMG a run szögön túl nőne, a sebesség
+              // felrobbanna (7,80 kt-nál A ≈ 6171, 180°-on ~1700 kt). Ilyenkor stabil folytatás:
+              // csúcs-VMG = max(runVmg, V2); a2 és run között a csúcsba futó parabola; a run szögön túl
+              // a görbület a tábla előző pontjából (a1) jön, ahol az osztó nem kicsi, és C2_FIT_GAP_DEG
+              // közig fokozatosan átvált az illesztett görbületre. A görbület sosem pozitív.
+              let peakVmg = runVmg, aIn = A, aOut = A;
+              const gapDeg = run - a2;
+              if (A > 0 || gapDeg < C2_FIT_GAP_DEG) {
+                peakVmg = Math.max(runVmg, V2);
+                aIn = Math.abs(dth) < 1e-9 ? 0 : (V2 - peakVmg) / (dth * dth);
+                const V1 = s1 * Math.abs(Math.cos(a1 * d2r));
+                const d1 = (a1 - run) * d2r;
+                const aRef = Math.abs(d1) < 1e-6 ? 0 : Math.min(0, (V1 - peakVmg) / (d1 * d1));
+                const wFit = Math.max(0, Math.min(1, gapDeg / C2_FIT_GAP_DEG));
+                aOut = wFit * Math.min(0, A) + (1 - wFit) * aRef;
+                A = aOut;
+              }
               const th2 = a2 * d2r;
-              const Vp2 = 2 * A * (th2 - run * d2r);
+              const Vp2 = 2 * aIn * (th2 - run * d2r);
               const c2ang = Math.cos(th2);
               if (Math.abs(c2ang) >= 1e-12) {
                 const sp2 = (s2 * Math.sin(th2) - Vp2) / c2ang;
@@ -1124,7 +1152,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
                 } else {
                   sp1 = (s2 - s1) / ((a2 - a1) * d2r);
                 }
-                val = { a1, s1, a2, s2, run, runSpd, runVmg, sp1, sp2, A };
+                val = { a1, s1, a2, s2, run, runSpd, runVmg, sp1, sp2, A, peakVmg, aIn, aOut };
               }
             }
           }
@@ -1139,7 +1167,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (twa < c2.a2) {
         return hermiteSpeed(twa * d2r, c2.a1 * d2r, c2.s1, c2.sp1, c2.a2 * d2r, c2.s2, c2.sp2);
       }
-      const V = Math.max(0, c2.runVmg + c2.A * Math.pow((twa - c2.run) * d2r, 2));
+      // a2 → run: a csúcsba futó parabola; run után: nem pozitív görbület, a VMG nem nő tovább
+      const V = Math.max(0, c2.peakVmg + (twa <= c2.run ? c2.aIn : c2.aOut) * Math.pow((twa - c2.run) * d2r, 2));
       const c = Math.cos(twa * d2r);
       return Math.abs(c) < 1e-12 ? 0 : V / Math.abs(c);
     }
@@ -2049,8 +2078,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     function fmtHM(hours) {
-      const h = Math.floor(hours);
-      const m = Math.round((hours - h) * 60);
+      // egész percre kerekítve, hogy ne legyen "4:60"
+      const tot = Math.round(hours * 60);
+      const h = Math.floor(tot / 60), m = tot - h * 60;
       return h + ':' + String(m).padStart(2, '0');
     }
 
@@ -2341,7 +2371,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const startLabel = new Date(window._routeStartMs).toLocaleString('hu-HU');
       const clampedRows = rows.filter(r => r.clamped);
       const dirTxt = d => {
-        const names = ['N','ÉK','K','DK','D','DNY','NY','ÉNY'];
+        const names = ['É','ÉK','K','DK','D','DNY','NY','ÉNY'];
         return names[Math.round((((d % 360) + 360) % 360) / 45) % 8];
       };
       const mInfo = routeUsedMeander(rows) ? getMeanderInfo() : null;
