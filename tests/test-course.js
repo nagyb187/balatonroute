@@ -338,6 +338,50 @@ async function chromeTests() {
     await chrome.ev(`planFullRoute()`);
     check('azonos szomszédos pontok: magyar hibaüzenet', /ugyanaz/.test((await chrome.ev(`(window.__alerts || []).join('|')`))));
 
+    // --- Verseny teljes pályájának betöltése
+    await open(chrome, NEW + '/');
+    await chrome.ev(SETUP);
+    check('A→B módban a betöltés gomb rejtve van', await chrome.ev(`document.getElementById('courseLoadBlock').hidden`));
+    await chrome.ev(`document.getElementById('planModeCourse').click(); 1`);
+    check('Pálya módban a gomb látszik, magyar felirattal', await chrome.ev(`!document.getElementById('courseLoadBlock').hidden && document.getElementById('courseLoadBtn').textContent === 'Verseny teljes pályájának betöltése'`));
+    const RACES = {
+      'byc-szolo': null,
+      'kekszalag-2026': 'kekszalag_rajt_cel,kekszalag_1,kekszalag_2s,kekszalag_3,kekszalag_rajt_cel',
+      'feher-szalag-2026': 'feher_rajt_cel,feher_1,feher_2s,feher_3,feher_rajt_cel',
+      'flexfleet-2026': null,
+      'ezustszalag-2025': null
+    };
+    for (const id of Object.keys(RACES)) {
+      const r = JSON.parse(await chrome.ev(`(() => { BalatonMarks.selectRace(${JSON.stringify(id)}, { silent: true }); BalatonCourse.setPoints([]); window.confirm = () => { window.__asked = (window.__asked || 0) + 1; return true; };
+        const b = document.getElementById('courseLoadBtn'); const dis = b.disabled; if (!dis) b.click();
+        return JSON.stringify({ dis, note: document.getElementById('courseLoadNote').textContent, keys: BalatonCourse.getPoints().map(p => p.key).join(','), asked: window.__asked || 0 }); })()`));
+      if (RACES[id]) check('betöltés: ' + id + ' a hivatalos sorrendben', !r.dis && r.keys === RACES[id] && r.asked === 0, JSON.stringify(r));
+      else check('betöltés: ' + id + ' inaktív, magyar megjegyzéssel, nem talál ki pályát', r.dis && r.keys === '' && /nem tölthető be/.test(r.note), JSON.stringify(r));
+    }
+    // megerősítés
+    const C1 = JSON.parse(await chrome.ev(`(() => { BalatonMarks.selectRace('feher-szalag-2026', { silent: true });
+      BalatonCourse.setPoints([{ key: 'szolo_rajt', lat: 46.948063, lon: 17.897098, name: 'Szóló Rajt' }, { key: 'szolo_aliga', lat: 46.983157, lon: 18.156025, name: 'Szóló Aliga' }]);
+      let asked = null; window.confirm = (m) => { asked = m; return false; };
+      document.getElementById('courseLoadBtn').click();
+      const keptNo = BalatonCourse.getPoints().map(p => p.key).join(',');
+      window.confirm = (m) => { asked = m; return true; };
+      document.getElementById('courseLoadBtn').click();
+      return JSON.stringify({ asked, keptNo, after: BalatonCourse.getPoints().map(p => p.key).join(',') }); })()`));
+    check('megerősítés: elutasítva a lista marad', C1.keptNo === 'szolo_rajt,szolo_aliga', JSON.stringify(C1));
+    check('megerősítés: magyar kérdés, elfogadva a lista lecserélődik', /Lecseréled/.test(C1.asked) && C1.after === RACES['feher-szalag-2026'], JSON.stringify(C1));
+    check('a betöltött pálya a térképen is megjelenik (R/C + 3 bója)', (await chrome.ev(`Array.from(document.querySelectorAll('.course-mark')).map(e => e.textContent).join(',')`)) === '1,2,3,R/C');
+    // számítás a betöltött pályán, link oda-vissza
+    await chrome.ev(`planFullRoute()`);
+    const LR = JSON.parse(await chrome.ev(`(() => { const r = BalatonCourse.lastRows()[0]; const tbl = document.querySelector('#courseLegsBest table');
+      return JSON.stringify({ ok: r.ok, n: r.legs.length, t: r.t, sum: r.legs.reduce((a, l) => a + l.durationH, 0),
+        durs: Array.from(tbl.querySelectorAll('tbody td.leg-dur')).map(td => +td.dataset.min), total: +tbl.querySelector('td.leg-total').dataset.min, q: lastShareQuery }); })()`));
+    check('betöltött pálya kiszámolva: 4 szakasz, összeg = összidő', LR.ok && LR.n === 4 && Math.abs(LR.sum - LR.t) < 1e-9 && LR.durs.reduce((a, b) => a + b, 0) === LR.total, JSON.stringify(LR));
+    check('betöltött pálya linkje: mode + pts', /mode=palya/.test(LR.q) && /pts=feher_rajt_cel~feher_1~feher_2s~feher_3~feher_rajt_cel/.test(LR.q), LR.q);
+    await open(chrome, NEW + '/?' + LR.q);
+    const LS = JSON.parse(await chrome.ev(`(() => { const tbl = document.querySelector('#courseLegsBest table');
+      return JSON.stringify({ course: BalatonCourse.isCourseMode(), pts: BalatonCourse.getPoints().map(p => p.key).join(','), durs: Array.from(tbl.querySelectorAll('tbody td.leg-dur')).map(td => +td.dataset.min), btnDis: document.getElementById('courseLoadBtn').disabled }); })()`));
+    check('betöltött pálya linkje oda-vissza', LS.course && LS.pts === RACES['feher-szalag-2026'] && LS.durs.join(',') === LR.durs.join(','), JSON.stringify(LS));
+
     // --- angol szöveg
     await open(chrome, NEW + '/?' + q);
     const texts = await chrome.ev(`(() => {

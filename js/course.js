@@ -140,7 +140,9 @@
     '.plan-mode button.plan-mode-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }',
     '#planModeHint { margin: 0 0 10px; }',
     '#courseBlock { margin-top: 4px; }',
-    '#courseBlock[hidden], #abPointsRow[hidden] { display: none !important; }',
+    '#courseBlock[hidden], #abPointsRow[hidden], #courseLoadBlock[hidden] { display: none !important; }',
+    '#courseLoadBlock { margin-top: 8px; }',
+    '#courseLoadBtn:disabled { opacity: 0.45; cursor: default; }',
     '#courseHint { font-size: 0.85rem; color: #94a3b8; margin: 0 0 8px; line-height: 1.45; }',
     '#courseList { list-style: none; margin: 0 0 8px; padding: 0; }',
     '#courseList li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin: 0 0 6px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; font-size: 0.9rem; }',
@@ -177,6 +179,63 @@
   }
 
   function isCourseMode() { return state.mode === 'course'; }
+
+  /* A kiválasztott verseny teljes pályája az adatfájlból (data/races.json), semmi nem kitalált:
+   * csak akkor van pálya, ha az adat közli a rajt/cél pontot és legalább egy másik pontot.
+   * A sorrend az adatfájlbeli sorrend (rajt, bóják/kapuk, majd a cél = a rajt/cél pont).
+   * Ha egy verseny később több pályaváltozatot kap, a race.courses[verzió] / race.course mező (pontazonosítók listája) élvez elsőbbséget. */
+  function raceCourseOf(race) {
+    if (!race) return { ok: false, reason: 'Nincs kiválasztott verseny.' };
+    var byId = {};
+    (race.marks || []).forEach(function (m) { byId[m.id] = m; });
+    var ids = null;
+    if (Array.isArray(race.course) && race.course.length >= 2) ids = race.course;
+    if (!ids) {
+      if (!race.sourceUrl) return { ok: false, reason: 'Ehhez a listához nincs hivatalosan közölt pálya (csak a megszokott rajt- és fordulópontok), ezért teljes pálya nem tölthető be. Vedd fel a pontokat kézzel.' };
+      var marks = race.marks || [];
+      var sf = marks.filter(function (m) { return m.role === 'start_and_finish'; });
+      var others = marks.filter(function (m) { return m.role !== 'start_and_finish'; });
+      if (sf.length !== 1) return { ok: false, reason: 'Ehhez a versenyhez nincs közölt rajt/cél pont, ezért teljes pálya nem tölthető be. Vedd fel a pontokat kézzel.' };
+      if (!others.length) return { ok: false, reason: 'Ehhez a versenyhez nincs közölt bója, ezért teljes pálya nem tölthető be.' };
+      ids = [sf[0].id].concat(others.map(function (m) { return m.id; }), [sf[0].id]);
+    }
+    var pts = [];
+    for (var i = 0; i < ids.length; i++) {
+      var m = byId[ids[i]];
+      if (!m || !isFinite(m.lat) || !isFinite(m.lon)) return { ok: false, reason: 'A verseny pályaadata hiányos, ezért nem tölthető be.' };
+      pts.push({ key: m.id, lat: m.lat, lon: m.lon, name: m.name });
+    }
+    return { ok: true, points: pts };
+  }
+
+  function currentRaceCourse() {
+    var race = (global.BalatonMarks && typeof global.BalatonMarks.currentRace === 'function') ? global.BalatonMarks.currentRace() : null;
+    return raceCourseOf(race);
+  }
+
+  function updateLoadButton() {
+    var blk = $('courseLoadBlock'), btn = $('courseLoadBtn'), note = $('courseLoadNote');
+    if (!blk || !btn) return;
+    blk.hidden = !isCourseMode();
+    var c = currentRaceCourse();
+    btn.disabled = !c.ok;
+    if (note) note.textContent = c.ok ? 'A rajt, a bóják a hivatalos sorrendben, majd a cél kerül a listára.' : c.reason;
+  }
+
+  function loadRaceCourse() {
+    var c = currentRaceCourse();
+    if (!c.ok) { say(c.reason); return false; }
+    if (state.points.length) {
+      var ask = typeof global.confirm === 'function' ? global.confirm : function () { return true; };
+      if (!ask('A pályalistán már vannak pontok. Lecseréled őket a verseny teljes pályájával?')) return false;
+    }
+    state.points = c.points.map(function (p) { return Object.assign({}, p); });
+    clearResults();
+    render();
+    fitCourse();
+    setStatus('Betöltve: ' + c.points.length + ' pont (' + (c.points.length - 1) + ' szakasz).');
+    return true;
+  }
 
   function clearResults() {
     try {
@@ -228,6 +287,7 @@
     if (mode === 'course' && changed && !o.noPrefill && !state.points.length) state.points = prefillFromAb();
     if (global.BalatonMarks && typeof global.BalatonMarks.renderSavedList === 'function') global.BalatonMarks.renderSavedList();
     try { if (global.map) global.map.closePopup(); } catch (e) {}
+    updateLoadButton();
     if (mode === 'course') {
       rebuildAddSelect();
       render();
@@ -286,6 +346,7 @@
   }
 
   function onPointsChanged() {
+    updateLoadButton();
     if (!$('courseAddSelect')) return;
     rebuildAddSelect();
   }
@@ -456,6 +517,7 @@
     });
     if ($('courseAddBtn')) $('courseAddBtn').addEventListener('click', addFromSelect);
     if ($('courseAddManualBtn')) $('courseAddManualBtn').addEventListener('click', addFromManual);
+    if ($('courseLoadBtn')) $('courseLoadBtn').addEventListener('click', loadRaceCourse);
     if ($('courseClearBtn')) $('courseClearBtn').addEventListener('click', clearCourse);
     if ($('courseGeoBtn')) $('courseGeoBtn').addEventListener('click', geoStart);
   }
@@ -826,7 +888,7 @@
     state.points = pts;
     setMode('course', { noPrefill: true, keepResults: true });
     render();
-    if (pts.length < 2) setStatus('A megosztott pálya pontjai nem olvashatók be teljesen. Add hozzá a pontokat újra.');
+    if (pts.length < 2) setStatus('A megosztott pálya pontjai nem olvashatók be teljesen. Vedd fel a pontokat újra.');
     else { setStatus('Megosztott pálya: ' + pts.length + ' pont.'); fitCourse(); }
     return true;
   }
@@ -838,6 +900,7 @@
     // állapot / UI
     isCourseMode: isCourseMode, setMode: setMode, addPoint: addPoint, movePoint: movePoint, removePoint: removePoint,
     clearCourse: clearCourse, onPointsChanged: onPointsChanged,
+    raceCourseOf: raceCourseOf, loadRaceCourse: loadRaceCourse,
     getPoints: function () { return state.points.map(function (p) { return Object.assign({}, p); }); },
     setPoints: function (arr) { state.points = (arr || []).map(function (p) { return { key: p.key || null, lat: +p.lat, lon: +p.lon, name: cleanName(p.name), saved: !!p.saved }; }); render(); },
     lastRows: function () { return state.lastRows || null; },
