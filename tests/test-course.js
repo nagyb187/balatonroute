@@ -165,8 +165,56 @@ const AB_RUN = `(async () => {
   document.getElementById('targetSelect').value = 'szolo_keszthely'; onTargetChange();
   await planFullRoute();
   const g = buildGpx(lastSnapshot);
-  return JSON.stringify({ text: document.getElementById('result').innerText, q: lastShareQuery, gpx: g && g.xml, alerts: window.__alerts || [] });
+  return JSON.stringify({ text: document.getElementById('result').innerText, q: lastShareQuery, gpx: g && g.xml, t: lastSnapshot && lastSnapshot.t, alerts: window.__alerts || [] });
 })()`;
+
+
+// Lejátszás / táblázat: a router saját csomóponti idői és szakaszsebessége (nem a távolságarányos, nem friss polár-keresés).
+const SCRUB_CHECK = `(() => {
+  const out = [];
+  const rows = timedRoutes;
+  for (const r of rows) {
+    const t = r.timed, n = t.length;
+    let sumDt = 0, sumD = 0, sumSogDt = 0, mono = true, maxSeg = 0, zero = 0;
+    for (let i = 1; i < n; i++) {
+      const dt = t[i].t - t[i - 1].t, d = haversineNM(t[i-1].lat, t[i-1].lon, t[i].lat, t[i].lon);
+      if (dt < -1e-12) mono = false;
+      sumDt += dt; sumD += d;
+      if (dt > 1e-9 && d > 1e-5) { sumSogDt += (d / dt) * dt; maxSeg = Math.max(maxSeg, d / dt); } else zero++;
+    }
+    // a lejátszó pozíciója a csomópont idejében a csomópont
+    let posOk = true;
+    for (let i = 0; i < n; i++) { const p = posAtTime(t, t[i].t); if (Math.abs(p.lat - t[i].lat) > 1e-9 && !(i > 0 && t[i].t === t[i-1].t)) posOk = false; }
+    // a táblázat SOG-ja a csomópontok között pontosan a szakasz sebessége (a csúszka percenként léptet)
+    out.push({ label: r.label, rt: !!t[0].rt, n, mono, t0: t[0].t, tEnd: t[n - 1].t, rowT: r.t, sumDt, sumD, sumSogDt, maxSeg, zero, posOk });
+  }
+  const el = document.getElementById('scrub');
+  const checks = [];
+  const row0 = rows[0];
+  const tMaxMin = Math.floor(row0.t * 60);
+  for (const frac of [0.1, 0.3, 0.5, 0.75]) {
+    el.value = String(Math.max(1, Math.round(tMaxMin * frac))); onScrub();
+    const T = (+el.value) / 60;
+    const trs = Array.from(document.querySelectorAll('#scrubBoats tbody tr'));
+    trs.forEach((tr, i) => {
+      const r = rows[i]; const exp = segmentSogAt(r.timed, T);
+      const cells = tr.querySelectorAll('td');
+      const shown = parseFloat(cells[5].textContent);
+      checks.push({ T, row: r.label, exp, shown });
+    });
+  }
+  return JSON.stringify({ routes: out, checks });
+})()`;
+
+function checkScrub(prefix, S) {
+  check(prefix + ': minden útvonal router-időkkel készült (rt)', S.routes.length > 0 && S.routes.every(r => r.rt), JSON.stringify(S.routes.map(r => r.rt)));
+  check(prefix + ': csomóponti idők nem csökkennek, 0-tól az összidőig', S.routes.every(r => r.mono && Math.abs(r.t0) < 1e-12 && Math.abs(r.tEnd - r.rowT) < 1e-9), JSON.stringify(S.routes.map(r => [r.t0, r.tEnd, r.rowT])));
+  check(prefix + ': a szakaszidők összege = összidő', S.routes.every(r => Math.abs(r.sumDt - r.rowT) < 1e-9), JSON.stringify(S.routes.map(r => [r.sumDt, r.rowT])));
+  check(prefix + ': Σ(szakaszsebesség × időtartam) = az útvonal hossza', S.routes.every(r => Math.abs(r.sumSogDt - r.sumD) < 1e-6), JSON.stringify(S.routes.map(r => [r.sumSogDt, r.sumD])));
+  check(prefix + ': a lejátszó a csomópont idejében a csomópontban áll', S.routes.every(r => r.posOk));
+  check(prefix + ': nincs észszerűtlen szakaszsebesség (< 25 kt)', S.routes.every(r => r.maxSeg < 25), JSON.stringify(S.routes.map(r => r.maxSeg)));
+  check(prefix + ': a táblázat SOG-ja = a router szakaszsebessége (4 időpont × minden modell)', S.checks.length > 0 && S.checks.every(c => c.exp != null && Math.abs(c.exp - c.shown) < 0.051), JSON.stringify(S.checks.filter(c => c.exp == null || Math.abs(c.exp - c.shown) >= 0.051)).slice(0, 400));
+}
 
 async function chromeTests() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'br-base-'));
@@ -193,8 +241,14 @@ async function chromeTests() {
     const b = JSON.parse(await chrome.ev(AB_RUN));
     check('A→B: az eredmény szövege azonos a main-nel', a.text === b.text, '\nmain: ' + a.text.slice(0, 300) + '\nnew:  ' + b.text.slice(0, 300));
     check('A→B: a megosztási link azonos a main-nel', a.q === b.q, a.q + ' vs ' + b.q);
-    check('A→B: a GPX azonos a main-nel', a.gpx === b.gpx);
+    // A GPX-ben csak az időbélyegek változhatnak: most a router saját csomóponti idejeit követik (nem a távolságarányosat).
+    const noTime = x => String(x).replace(/<time>[^<]*<\/time>/g, '<time/>');
+    check('A→B: a GPX az időbélyegeken kívül azonos a main-nel', noTime(a.gpx) === noTime(b.gpx));
+    const trkTimes = x => (String(x).match(/<trkpt[\s\S]*?<\/trkpt>/g) || []).map(m => Date.parse((m.match(/<time>([^<]*)<\/time>/) || [])[1]));
+    const tt = trkTimes(b.gpx);
+    check('A→B: GPX trkpt-idők nem csökkennek, az utolsó = indulás + összidő', tt.length > 2 && tt.every((v, i) => i === 0 || v >= tt[i - 1]) && Math.abs((tt[tt.length - 1] - tt[0]) / 3600000 - b.t) < 0.003, JSON.stringify([tt[0], tt[tt.length - 1], b.t]));
     check('A→B: nincs figyelmeztető ablak', !b.alerts.length, b.alerts.join(' | '));
+    checkScrub('A→B lejátszás', JSON.parse(await chrome.ev(SCRUB_CHECK)));
     check('A→B link: nincs benne mode/pts', !/(^|&)(mode|pts)=/.test(b.q));
 
     // --- régi link: A→B
@@ -260,6 +314,13 @@ async function chromeTests() {
     ok('számítási idő', calcMs + ' ms; szakaszok: ' + R.durs.join(' + ') + ' = ' + R.total + ' perc; ' + R.deps.join(',') + ' → ' + R.arrs.join(','));
     const sumH = R.legs.reduce((s, l) => s + l.durationH, 0);
     check('összidő = a szakaszidők összege (pontos)', Math.abs(sumH - R.t) < 1e-9, sumH + ' vs ' + R.t);
+    checkScrub('Pálya lejátszás', JSON.parse(await chrome.ev(SCRUB_CHECK)));
+    const LG = JSON.parse(await chrome.ev(`(() => { const r = BalatonCourse.lastRows()[0]; const t = r.timed;
+      return JSON.stringify(r.legs.map(l => { let d = 0, dt = 0;
+        for (let i = l.startIdx + 1; i <= l.endIdx; i++) { d += haversineNM(t[i-1].lat, t[i-1].lon, t[i].lat, t[i].lon); dt += t[i].t - t[i-1].t; }
+        return { t0: l.t0, dur: l.durationH, nm: l.nm, tStart: t[l.startIdx].t, tEnd: t[l.endIdx].t, sumDt: dt, sumD: d }; })); })()`));
+    check('Pálya: minden szakasz kezdő/vég csomóponti ideje = a szakasz indulása/érkezése', LG.every(l => Math.abs(l.tStart - l.t0) < 1e-9 && Math.abs(l.tEnd - (l.t0 + l.dur)) < 1e-9), JSON.stringify(LG));
+    check('Pálya: szakaszonként a csomóponti idők összege = a szakasz ideje, a hossz = a szakasz hossza', LG.every(l => Math.abs(l.sumDt - l.dur) < 1e-9 && Math.abs(l.sumD - l.nm) < 1e-6), JSON.stringify(LG));
     check('kijelzett összidő = a kijelzett szakaszidők összege', R.durs.reduce((s, x) => s + x, 0) === R.total, R.durs.join('+') + ' vs ' + R.total);
     check('minden szakasz indulása = az előző érkezése (adat)', R.legs.every((l, i) => i === 0 || Math.abs(l.depMs - R.legs[i - 1].arrMs) < 1 && Math.abs(l.t0 - (R.legs[i - 1].t0 + R.legs[i - 1].durationH)) < 1e-9));
     check('minden szakasz indulása = az előző érkezése (táblázat)', R.deps.every((d, i) => i === 0 || d === R.arrs[i - 1]), R.deps.join(',') + ' / ' + R.arrs.join(','));

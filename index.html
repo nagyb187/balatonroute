@@ -2046,8 +2046,27 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const ws = getWindAt(path[i][0], path[i][1], now + ts * 3600000);
         windSegments.push({ i, t: ts, spd: ws.spd, dir: ws.dir, src: ws.src, srcW: ws.srcW });
       }
+      // A router saját csomóponti idői (rawT): a megmaradt (kisimítás után is meglévő) pontok eredeti idejükkel,
+      // hiányzó időt a szomszédokból, a végpontét az összidőből pótoljuk. rt: a lejátszás/táblázat erre épül.
+      const totalT = hit ? hit.t : 0;
+      const nodeT = path.map(pt => rawT.has(pt) ? rawT.get(pt) : null);
+      if (nodeT.length) {
+        if (nodeT[0] == null) nodeT[0] = 0;
+        if (nodeT[nodeT.length - 1] == null) nodeT[nodeT.length - 1] = totalT;
+        for (let i = 1; i < nodeT.length - 1; i++) {
+          if (nodeT[i] != null) continue;
+          let a = i - 1, b = i + 1;
+          while (nodeT[b] == null) b++;
+          let da = 0, db = 0;
+          for (let k = a + 1; k <= i; k++) da += haversineNM(path[k-1][0], path[k-1][1], path[k][0], path[k][1]);
+          for (let k = i + 1; k <= b; k++) db += haversineNM(path[k-1][0], path[k-1][1], path[k][0], path[k][1]);
+          nodeT[i] = nodeT[a] + (nodeT[b] - nodeT[a]) * (da / ((da + db) || 1));
+        }
+        for (let i = 1; i < nodeT.length; i++) if (nodeT[i] < nodeT[i - 1]) nodeT[i] = nodeT[i - 1];
+      }
+      const timed = path.map((pt, i) => ({ lat: pt[0], lon: pt[1], t: nodeT[i], rt: true }));
       return {
-        path, totalNM, totalTime: hit ? hit.t : 0, ok: reached, windSegments,
+        path, timed, totalNM, totalTime: totalT, ok: reached, windSegments,
         partial: !reached, distLeftNM, horizonH: maxH,
         nodes: visited.size, isos: Math.max(1, Math.round((hit ? hit.t : 0) * 2))
       };
@@ -2075,6 +2094,23 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         }
       }
       return last;
+    }
+
+    // A router által használt szakaszsebesség a T időpontban: a szakasz hossza / a szakasz csomóponti idejeinek különbsége
+    // (kisimított szakasznál az átlag; a végső rövid, krajcoló szakasznál a tényleges effektív sebesség).
+    // Nem router-időkkel készült vonalnál (megosztott pillanatkép) null: ott a polárból számolunk.
+    function segmentSogAt(timed, T) {
+      if (!timed || timed.length < 2 || !timed[0].rt) return null;
+      let k = timed.length - 1;
+      for (let i = 1; i < timed.length; i++) { if (timed[i].t >= T) { k = i; break; } }
+      const ok = i => {
+        const dt = timed[i].t - timed[i - 1].t;
+        return dt > 1e-9 && haversineNM(timed[i-1].lat, timed[i-1].lon, timed[i].lat, timed[i].lon) > 1e-5;
+      };
+      let j = k;
+      while (j < timed.length && !ok(j)) j++;
+      if (j >= timed.length) { j = k; while (j > 1 && !ok(j)) j--; if (!ok(j)) return 0; }
+      return haversineNM(timed[j-1].lat, timed[j-1].lon, timed[j].lat, timed[j].lon) / (timed[j].t - timed[j-1].t);
     }
 
     function fmtHM(hours) {
@@ -2155,7 +2191,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const twd = wind.spd != null ? wind.dir : 0;
         const twaAbs = angleDiff(hdg, twd);
         const twaSigned = signedWindAngle(hdg, twd);
-        const sog = polar ? Math.max(getBoatSpeed(polar, wind.spd, twaAbs).speed, 0) : 0;
+        // SOG: a router szakaszsebessége (amit az algoritmus tényleg használt); csak a router-idők nélküli
+        // (megosztott pillanatkép) vonalnál a polár az aktuális szélre.
+        const segSog = segmentSogAt(r.timed, T);
+        const sog = segSog != null ? segSog : (polar ? Math.max(getBoatSpeed(polar, wind.spd, twaAbs).speed, 0) : 0);
         const aw = apparentWind(wind.spd, wind.dir, sog, hdg);
         const awaSigned = signedApparentAngle(hdg, aw.awd, twaSigned);
         bits.push('<tr>' +
@@ -2346,7 +2385,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           distLeftNM: res.distLeftNM || 0,
           horizonH: res.horizonH || 0,
           ms,
-          timed: timeAlongPath(res.path, res.totalTime),
+          timed: res.timed || timeAlongPath(res.path, res.totalTime),
           wind: w0,
           clamped,
           until,

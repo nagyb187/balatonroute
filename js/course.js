@@ -558,10 +558,11 @@
         (res.windSegments || []).forEach(function (s) {
           segs.push(Object.assign({}, s, { i: s.i + base, t: s.t + cumH, leg: k }));
         });
-        var lt = timeAlongPath(rp.length >= 1 ? rp : [[points[k].lat, points[k].lon]], res.totalTime);
+        var lt = (res.timed && res.timed.length === rp.length && rp.length >= 1) ? res.timed
+          : timeAlongPath(rp.length >= 1 ? rp : [[points[k].lat, points[k].lon]], res.totalTime);
         for (var j = 0; j < lt.length; j++) {
           if (timed.length && j === 0) continue;
-          timed.push({ lat: lt[j].lat, lon: lt[j].lon, t: lt[j].t + cumH });
+          timed.push({ lat: lt[j].lat, lon: lt[j].lon, t: lt[j].t + cumH, rt: !!lt[j].rt });
         }
         legs.push({
           from: k, to: k + 1, t0: cumH, durationH: res.totalTime, nm: res.totalNM, ok: !!res.ok,
