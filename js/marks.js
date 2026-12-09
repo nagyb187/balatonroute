@@ -1,5 +1,5 @@
 /* Balaton Routing – versenypontok, helymeghatározás, térképes választás, saját pontok.
- * A többbójás (több szakaszos) útvonaltervezés szándékosan nincs ebben a körben. */
+ * A többbójás (Pálya mód) tervezés a js/course.js-ben van; innen csak a pont hozzáadása hívja. */
 (function (global) {
   'use strict';
 
@@ -48,6 +48,8 @@
     '.map-pick-popup button { width: auto; flex: 1; margin: 0; padding: 8px 10px; font-size: 0.82rem; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }',
     '.map-pick-popup .pick-start { background: #3b82f6; color: #fff; }',
     '.map-pick-popup .pick-goal { background: #0f766e; color: #fff; }',
+    '.map-pick-popup .pick-course { background: #7c3aed; color: #fff; }',
+    '#savedPointsList button.saved-course { background: #5b21b6; }',
     '.map-pick-popup .pick-save { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }',
     '.map-pick-popup .pick-save label { font-size: 0.78rem; font-weight: 600; color: #0f172a; }',
     '.map-pick-popup .pick-save input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.88rem; }',
@@ -59,6 +61,14 @@
   ].join('\n');
 
   function $(id) { return document.getElementById(id); }
+
+  /* Pálya mód (js/course.js): ilyenkor a felugró ablakokban „Pályához adás” gomb van. */
+  function courseMode() {
+    return !!(global.BalatonCourse && typeof global.BalatonCourse.isCourseMode === 'function' && global.BalatonCourse.isCourseMode());
+  }
+  function addToCourse(pt) {
+    if (global.BalatonCourse && typeof global.BalatonCourse.addPoint === 'function') global.BalatonCourse.addPoint(pt);
+  }
 
   function destPoint(lat, lon, bearingDeg, distM) {
     var R = 6371000;
@@ -237,6 +247,7 @@
       targetSel.value = 'manual';
     }
     if (typeof global.onTargetChange === 'function') global.onTargetChange();
+    if (global.BalatonCourse && typeof global.BalatonCourse.onPointsChanged === 'function') global.BalatonCourse.onPointsChanged();
   }
 
   function markColor(m) {
@@ -284,13 +295,19 @@
         '<button type="button" class="pick-start" data-mark="' + m.id + '" data-role="start">Kezdőpontnak</button>' +
         '<button type="button" class="pick-goal" data-mark="' + m.id + '" data-role="goal">Célnak</button>' +
         '</div></div>';
-      mk.bindPopup(html);
+      var htmlCourse = '<div class="mark-popup"><strong>' + escapeHtml(m.name) + '</strong>' + round +
+        '<div class="pick-actions map-pick-popup">' +
+        '<button type="button" class="pick-course" data-mark="' + m.id + '" data-role="course">Pályához adás</button>' +
+        '</div></div>';
+      mk.bindPopup(function () { return courseMode() ? htmlCourse : html; });
       mk.on('popupopen', function (ev) {
         var root = ev.popup.getElement();
         if (!root) return;
         root.querySelectorAll('button[data-mark]').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            if (btn.getAttribute('data-role') === 'start') setStartFromKey(m.id);
+            var role = btn.getAttribute('data-role');
+            if (role === 'course') addToCourse({ key: m.id, lat: m.lat, lon: m.lon, name: m.name });
+            else if (role === 'start') setStartFromKey(m.id);
             else setTargetFromKey(m.id);
             global.map.closePopup();
           });
@@ -433,8 +450,17 @@
       del.className = 'saved-del';
       del.textContent = 'Törlés';
       del.addEventListener('click', function () { deletePoint(p.id); });
-      actions.appendChild(useStart);
-      actions.appendChild(useGoal);
+      if (courseMode()) {
+        var useCourse = document.createElement('button');
+        useCourse.type = 'button';
+        useCourse.className = 'saved-course';
+        useCourse.textContent = 'Pályához';
+        useCourse.addEventListener('click', function () { addToCourse({ key: p.id, lat: p.lat, lon: p.lon, name: p.name, saved: true }); });
+        actions.appendChild(useCourse);
+      } else {
+        actions.appendChild(useStart);
+        actions.appendChild(useGoal);
+      }
       actions.appendChild(del);
       li.appendChild(span);
       li.appendChild(actions);
@@ -544,10 +570,13 @@
     if (!global.map) return;
     if (state.pickPopup) global.map.closePopup(state.pickPopup);
     var lat = latlng.lat, lon = latlng.lng;
+    var cm = courseMode();
     var html = '<div class="map-pick-popup"><p>' + lat.toFixed(5) + ', ' + lon.toFixed(5) + '</p>' +
       '<div class="pick-actions">' +
-      '<button type="button" class="pick-start" id="pickAsStart">Kezdőpontnak</button>' +
-      '<button type="button" class="pick-goal" id="pickAsGoal">Célnak</button>' +
+      (cm
+        ? '<button type="button" class="pick-course" id="pickAsCourse">Pályához adás</button>'
+        : '<button type="button" class="pick-start" id="pickAsStart">Kezdőpontnak</button>' +
+          '<button type="button" class="pick-goal" id="pickAsGoal">Célnak</button>') +
       '</div>' +
       '<div class="pick-save">' +
       '<label for="pickSaveName">Pont neve</label>' +
@@ -560,6 +589,13 @@
       .openOn(global.map);
     setTimeout(function () {
       var s = $('pickAsStart'), g = $('pickAsGoal'), sv = $('pickAsSaved'), nameEl = $('pickSaveName');
+      var c = $('pickAsCourse');
+      if (c) c.addEventListener('click', function () {
+        var snap = nearestNavigable(lat, lon, SNAP_GEO_M);
+        if (!snap) { tellSafe('Ez a pont nincs a tavon, és 300 m-en belül nincs hajózható pont. Koppints a vízre.'); return; }
+        addToCourse({ lat: snap.lat, lon: snap.lon, name: null });
+        global.map.closePopup();
+      });
       if (s) s.addEventListener('click', function () {
         setStartFromLatLon(lat, lon, 'Térkép');
         global.map.closePopup();
@@ -755,6 +791,14 @@
     savedPoints: function () { return state.saved.slice(); },
     markById: function (id) { return state.markById[id]; },
     getLocation: improvedGetLocation,
+    renderSavedList: renderSavedList,
+    currentRaceMarks: function () {
+      var race = currentRace();
+      if (!race) return [];
+      var list = (race.marks || []).slice();
+      if (race.includeFured && race.convenience) list = race.convenience.concat(list);
+      return list;
+    },
     isReady: function () { return state.ready; },
     STORAGE_KEY: STORAGE_KEY
   };

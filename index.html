@@ -288,12 +288,17 @@
       </div>
     </div>
     <div class="card" id="pointsCard">
+      <div class="plan-mode" id="planModeSwitch" role="radiogroup" aria-label="Tervezési mód">
+        <button type="button" role="radio" aria-checked="true" class="plan-mode-btn active" data-mode="ab" id="planModeAb">A→B</button>
+        <button type="button" role="radio" aria-checked="false" class="plan-mode-btn" data-mode="course" id="planModeCourse">Pálya</button>
+      </div>
+      <p class="status" id="planModeHint">A→B: egy kezdőpont és egy cél. Pálya: rajt, bóják sorrendben, cél.</p>
       <div class="race-block">
         <label for="raceSelect">Verseny</label>
         <select id="raceSelect"></select>
         <div class="status" id="raceMeta"></div>
       </div>
-      <div class="row">
+      <div class="row" id="abPointsRow">
         <div>
           <label>Kezdőpont</label>
           <button type="button" class="btn-secondary" id="geoBtn" onclick="getLocation()">Jelenlegi pozíció</button>
@@ -329,6 +334,38 @@
             </div>
           </div>
         </div>
+      </div>
+      <div id="courseBlock" hidden>
+        <label>A pálya pontjai sorrendben</label>
+        <p class="hint" id="courseHint">Az első pont a rajt, az utolsó a cél, közöttük a bóják a megkerülés sorrendjében. Pontot a listából, a térképről (koppints rá, majd Pályához adás), a versenybóják felugró ablakából vagy a Saját pontok közül adhatsz hozzá. A nyilakkal átrendezheted, az × gombbal törölheted.</p>
+        <ol id="courseList"></ol>
+        <div class="row" id="courseAddRow">
+          <div>
+            <label for="courseAddSelect">Pont hozzáadása a listából</label>
+            <select id="courseAddSelect"></select>
+          </div>
+          <div>
+            <button type="button" class="btn-secondary" id="courseAddBtn">Hozzáadás a végére</button>
+          </div>
+        </div>
+        <div class="row" id="courseManualRow">
+          <div>
+            <label for="courseLat">Szélesség (°)</label>
+            <input id="courseLat" inputmode="decimal" placeholder="46.75654" autocomplete="off">
+          </div>
+          <div>
+            <label for="courseLon">Hosszúság (°)</label>
+            <input id="courseLon" inputmode="decimal" placeholder="17.26233" autocomplete="off">
+          </div>
+          <div>
+            <button type="button" class="btn-secondary" id="courseAddManualBtn">Koordináta hozzáadása</button>
+          </div>
+        </div>
+        <div class="course-tools">
+          <button type="button" class="btn-secondary" id="courseGeoBtn">Jelenlegi pozíció rajtnak</button>
+          <button type="button" class="btn-secondary" id="courseClearBtn">Pálya törlése</button>
+        </div>
+        <div class="status" id="courseStatus"></div>
       </div>
       <div id="savePointBlock">
         <p class="hint" id="savePointHint">Elmentheted a kezdőpontot, a célt, vagy a térképen kiválasztott pontot. Adj nevet, majd nyomd meg a Pont mentése gombot. A pontok csak ezen a készüléken, a böngészőben maradnak. A térképre koppintva a Mentés pontként gombbal is elmentheted.</p>
@@ -453,6 +490,7 @@
   </script>
   <script src="js/marks.js"></script>
   <script src="js/wind-field.js"></script>
+  <script src="js/course.js"></script>
   <script>
     const WORKER_URL = "https://balaton-szel-odp.4g6gh9h496.workers.dev";
 
@@ -1826,7 +1864,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     function isochroneRoute(start, goal, polar, drawIso) {
-      const now = window._routeStartMs || Date.now();
+      // Pálya módban a szakasz az előző szakasz érkezési idejéről indul (window._legStartMs);
+      // A→B módban ez null, így minden pontosan a régi.
+      const now = (window._legStartMs != null ? window._legStartMs : window._routeStartMs) || Date.now();
       const dtH = 6 / 60;
       // Időhorizont: max 36 óra, de nem tovább, mint ameddig az előrejelzés tart
       // (azon túl a getWindAt kitalált 225°/6 kt szelet adna).
@@ -2138,8 +2178,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
     }
 
-    async function planFullRouteGo() {
-      if (!currentPos) { tell('Előbb állíts be kezdőpontot (lista, térkép vagy jelenlegi pozíció).'); return; }
+    // Az indulási idő, a szélforrások és a modellek előkészítése (A→B és Pálya mód közös része).
+    // Hibánál üzen (tell) és null-t ad.
+    async function prepareRouteJobs() {
       window._routeStartMs = getRouteStartMs();
       window._allowObs = document.getElementById('departNow').checked;
       window._blendHours = getBlendHours();
@@ -2152,12 +2193,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const missingDl = checkedModels.filter(inp => !forecasts[inp.value]);
       if (missingDl.length) {
         tell('A kijelölt modellek nincsenek letöltve:\n' + missingDl.map(i => i.dataset.label || i.value).join(', ') + '\n\nNyomd meg: Kijelölt modellek letöltése.');
-        return;
+        return null;
       }
       const useMdr = !!(document.getElementById('useMeander') && document.getElementById('useMeander').checked && meanderCoverageNow());
       if (!checkedModels.length && !useNow && !useMdr) {
         tell('Jelölj ki legalább egy előrejelzést, a met.hu mérést vagy a MEANDER-t.');
-        return;
+        return null;
       }
       const modelJobs = checkedModels.map(inp => ({
         id: inp.value,
@@ -2167,7 +2208,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }));
       const jobs = [];
       if (useNow) {
-        if (!hasObs) { tell('A met.hu méréshez előbb töltsd le a szelet (zöld gomb: Friss szél lekérése).'); return; }
+        if (!hasObs) { tell('A met.hu méréshez előbb töltsd le a szelet (zöld gomb: Friss szél lekérése).'); return null; }
         jobs.push({
           id: 'nowcast',
           label: 'met.hu mérés',
@@ -2207,10 +2248,19 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           + (window._allowObs
             ? 'Jelölj ki met.hu mérést, vagy töltsd le hosszabb távú modellt (GFS / ICON-EU).'
             : 'Töltsd le GFS-t vagy ICON-EU-t (az ICON-D2 / ALADIN rövidebb távú).'));
-        return;
+        return null;
       }
       const polar = polars[document.getElementById('boat').value];
-      if (!polar) { tell('Válassz hajót.'); return; }
+      if (!polar) { tell('Válassz hajót.'); return null; }
+      return { jobs, skipped, polar };
+    }
+
+    async function planFullRouteGo() {
+      if (window.BalatonCourse && BalatonCourse.isCourseMode()) return BalatonCourse.planCourse();
+      if (!currentPos) { tell('Előbb állíts be kezdőpontot (lista, térkép vagy jelenlegi pozíció).'); return; }
+      const prep = await prepareRouteJobs();
+      if (!prep) return;
+      const jobs = prep.jobs, skipped = prep.skipped, polar = prep.polar;
       const target = getTarget();
       if (!target) {
         if (document.getElementById('targetSelect').value !== 'manual') tell('Válassz célpontot.');
@@ -2398,7 +2448,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
 
-    const SHARE_KEYS = ['from', 'to', 'boat', 't', 'mix', 'm', 'nc', 'nm', 'r'];
+    const SHARE_KEYS = ['from', 'to', 'boat', 't', 'mix', 'm', 'nc', 'nm', 'r', 'mode', 'pts'];
     window.SHARE_KEYS = SHARE_KEYS;
     const MODEL_ALIAS = {
       icon_d2: 'd2',
@@ -2452,9 +2502,17 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const boat = o.boat || document.getElementById('boat').value;
       if (boat && polars[boat]) params.set('boat', boat);
 
+      // Pálya mód: a teljes pálya (pontok sorrendben) és a mód kerül a linkbe, from/to nem.
+      if (o.course) {
+        params.set('mode', 'palya');
+        params.set('pts', o.course);
+      }
+
       const startKey = o.fromKey != null ? o.fromKey : document.getElementById('startSelect').value;
       const startPos = o.fromPos || currentPos;
-      if (startKey && presets[startKey] && startPos
+      if (o.course) {
+        // nincs from/to
+      } else if (startKey && presets[startKey] && startPos
           && Math.abs(startPos.lat - presets[startKey].lat) < 1e-5
           && Math.abs(startPos.lon - presets[startKey].lon) < 1e-5) {
         params.set('from', startKey);
@@ -2464,7 +2522,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
       const toKey = o.toKey != null ? o.toKey : document.getElementById('targetSelect').value;
       const target = o.target || (typeof getTarget === 'function' ? getTarget() : null);
-      if (toKey && toKey !== 'manual' && presets[toKey]) {
+      if (o.course) {
+        // nincs from/to
+      } else if (toKey && toKey !== 'manual' && presets[toKey]) {
         params.set('to', toKey);
       } else if (target) {
         params.set('to', fmtCoordPair(target.lat, target.lon));
@@ -2617,7 +2677,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     function packRouteBytes(path, meta) {
       const m = meta || {};
       const w = new ByteWriter();
-      w.u8(0x01);
+      const legs = (m.legs && m.legs.length) ? m.legs : null;
+      w.u8(legs ? 0x02 : 0x01);
       let flags = 0;
       if (m.ok) flags |= 1;
       if (m.label) flags |= 2;
@@ -2644,6 +2705,15 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         w.varint(zig(y - py));
         px = x; py = y;
       }
+      if (legs) {
+        // 0x02 (Pálya mód): szakaszok száma, majd szakaszonként a végpont indexe, az idő mp-ben és a beérkezés.
+        w.u8(Math.min(255, legs.length));
+        for (let i = 0; i < legs.length && i < 255; i++) {
+          w.varint(Math.max(0, legs[i].endIdx | 0));
+          w.varint(Math.max(0, Math.round((legs[i].durationH || 0) * 3600)));
+          w.u8(legs[i].ok ? 1 : 0);
+        }
+      }
       return w.bytes();
     }
 
@@ -2652,8 +2722,9 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       let pts = path;
       let eps = SHARE_GRID_M;
       let best = null;
+      let legMeta = meta;
       for (let attempt = 0; attempt < 10; attempt++) {
-        const raw = packRouteBytes(pts, meta);
+        const raw = packRouteBytes(pts, legMeta);
         const z = await deflateBytes(raw);
         let packed = raw;
         let wrapped = false;
@@ -2667,7 +2738,23 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         if (!best || token.length < best.length) best = token;
         if (token.length <= SHARE_R_MAX || pts.length <= 3 || eps > 120) return token;
         eps = Math.round(eps * 1.6);
-        pts = douglasPeucker(path, eps);
+        if (meta && meta.legs && meta.legs.length) {
+          // szakaszonként egyszerűsítünk, hogy a bóják (szakaszhatárok) pontosan megmaradjanak
+          const outPts = [];
+          const outLegs = [];
+          let from = 0;
+          for (let li = 0; li < meta.legs.length; li++) {
+            const end = meta.legs[li].endIdx;
+            const seg = douglasPeucker(path.slice(from, end + 1), eps);
+            for (let k = (li === 0 ? 0 : 1); k < seg.length; k++) outPts.push(seg[k]);
+            outLegs.push(Object.assign({}, meta.legs[li], { endIdx: outPts.length - 1 }));
+            from = end;
+          }
+          pts = outPts;
+          legMeta = Object.assign({}, meta, { legs: outLegs });
+        } else {
+          pts = douglasPeucker(path, eps);
+        }
       }
       return best;
     }
@@ -2679,7 +2766,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (bytes[0] === 0x11) bytes = await inflateBytes(bytes.subarray(1));
       const r = new ByteReader(bytes);
       const ver = r.u8();
-      if (ver !== 0x01) throw new Error('ver');
+      if (ver !== 0x01 && ver !== 0x02) throw new Error('ver');
       const flags = r.u8();
       const durationH = r.u16() / 60;
       const nm = r.u16() / 100;
@@ -2701,10 +2788,37 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           lon0 + px * SHARE_GRID_M / mPerDegLon
         ]);
       }
-      const timed = timeAlongPath(path, durationH);
+      let legs = null;
+      if (ver === 0x02) {
+        const nl = r.u8();
+        legs = [];
+        let prevEnd = 0, cum = 0;
+        for (let i = 0; i < nl; i++) {
+          const endIdx = r.varint();
+          const durH = r.varint() / 3600;
+          const legOk = r.u8() === 1;
+          if (endIdx <= prevEnd || endIdx >= n) throw new Error('leg');
+          legs.push({ startIdx: prevEnd, endIdx, durationH: durH, t0: cum, ok: legOk });
+          prevEnd = endIdx;
+          cum += durH;
+        }
+        if (!legs.length) legs = null;
+      }
+      let timed;
+      if (legs) {
+        timed = [];
+        for (let i = 0; i < legs.length; i++) {
+          const lt = timeAlongPath(path.slice(legs[i].startIdx, legs[i].endIdx + 1), legs[i].durationH);
+          for (let k = (i === 0 ? 0 : 1); k < lt.length; k++) timed.push({ lat: lt[k].lat, lon: lt[k].lon, t: lt[k].t + legs[i].t0 });
+        }
+        for (let k = legs[legs.length - 1].endIdx + 1; k < path.length; k++) timed.push({ lat: path[k][0], lon: path[k][1], t: durationH });
+      } else {
+        timed = timeAlongPath(path, durationH);
+      }
       const h = Math.floor(durationH);
       const min = Math.round((durationH - h) * 60);
       return {
+        legs,
         path, timed, nm, t: durationH, durationH,
         eta: h + ' ó ' + min + ' p',
         ok: !!(flags & 1),
@@ -2724,6 +2838,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     async function captureShareState(best) {
+      if (best && best.course && window.BalatonCourse) return BalatonCourse.captureShareState(best);
       const target = getTarget();
       const settings = {
         boat: document.getElementById('boat').value,
@@ -2825,6 +2940,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
     function displaySnapshot(snap) {
       if (!snap || !snap.path || snap.path.length < 2) return;
+      if (snap.legs && window.BalatonCourse && BalatonCourse.isCourseMode()) return BalatonCourse.displaySnapshot(snap);
       snap.color = snap.color || routeColorForLabel(snap.label);
       if (!snap.timed) snap.timed = timeAlongPath(snap.path, snap.durationH || snap.t || 0);
       lastSnapshot = Object.assign({}, snap, {
@@ -2983,6 +3099,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     }
 
     function shareFilenameParts() {
+      if (lastSnapshot && lastSnapshot.course && window.BalatonCourse) return BalatonCourse.filenameParts(lastSnapshot);
       const fromKey = document.getElementById('startSelect').value;
       const toKey = document.getElementById('targetSelect').value;
       const from = (fromKey && presets[fromKey]) ? fromKey : slugPart(lastSnapshot && lastSnapshot.fromName);
@@ -2998,6 +3115,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
     function buildGpx(snap) {
       const s = snap || lastSnapshot;
       if (!s || !s.path || s.path.length < 2) return null;
+      if (s.course && window.BalatonCourse) return BalatonCourse.buildGpx(s);
       const path = s.path;
       const timed = s.timed || timeAlongPath(path, s.t || s.durationH || 0);
       const startMs = s.startMs || window._routeStartMs || s.computedAt || Date.now();
@@ -3189,13 +3307,19 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         if (sel && !(sel.querySelector('option[value="' + nmRaw + '"]') || {}).disabled) { sel.value = nmRaw; applied = true; }
       }
 
+      if (window.BalatonCourse && BalatonCourse.applyShareParams(q)) applied = true;
+
       const rTok = q.get('r');
       let snap = null;
       if (rTok) {
         try { snap = await decodeRoutePayload(rTok); }
         catch (e) { snap = null; }
       }
-      if (snap && snap.path && snap.path.length >= 2) {
+      if (snap && snap.path && snap.path.length >= 2 && snap.legs && window.BalatonCourse && BalatonCourse.isCourseMode()) {
+        showShareNotice('snapshot', { snap: snap, past: past });
+        displaySnapshot(snap);
+        lastShareQuery = location.search.replace(/^\?/, '');
+      } else if (snap && snap.path && snap.path.length >= 2) {
         if (q.get('from') && presets[q.get('from')]) snap.fromName = presets[q.get('from')].name;
         else if (currentPos) snap.fromName = startLabelForShare();
         if (q.get('to') && presets[q.get('to')]) snap.toName = presets[q.get('to')].name;
