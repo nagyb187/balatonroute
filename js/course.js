@@ -354,6 +354,10 @@
   function addPoint(pt, opts) {
     var o = opts || {};
     if (!pt || !inLake(+pt.lat, +pt.lon)) { say('A pont nincs a Balaton környékén.'); return false; }
+    if (typeof global.onWater === 'function' && !global.onWater(+pt.lat, +pt.lon)) {
+      say('A megadott pont nincs a Balaton hajózható vízfelületén. Válassz vízi pontot.');
+      return false;
+    }
     if (state.points.length >= MAX_POINTS) { say('A pályán legfeljebb ' + MAX_POINTS + ' pont lehet.'); return false; }
     var rec = { key: pt.key || null, lat: +pt.lat, lon: +pt.lon, name: cleanName(pt.name), saved: !!pt.saved };
     if (o.atStart) state.points.unshift(rec);
@@ -615,6 +619,14 @@
   async function planCourse() {
     var pts = state.points.slice();
     if (pts.length < 2) { say('A pályához legalább két pont kell: rajt és cél.'); return; }
+    if (typeof global.onWater === 'function') {
+      for (var w = 0; w < pts.length; w++) {
+        if (!global.onWater(pts[w].lat, pts[w].lon)) {
+          say('A(z) ' + (w + 1) + '. pont (' + pointName(pts[w]) + ') nincs a Balaton hajózható vízfelületén. Cseréld ki vízi pontra.');
+          return;
+        }
+      }
+    }
     for (var i = 0; i + 1 < pts.length; i++) {
       if (haversineNM(pts[i].lat, pts[i].lon, pts[i + 1].lat, pts[i + 1].lon) < 0.15) {
         say('A(z) ' + (i + 1) + '. és ' + (i + 2) + '. pont ugyanaz. Törölj egyet, vagy válassz másikat.');

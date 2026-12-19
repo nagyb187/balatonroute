@@ -843,15 +843,35 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
     function getLocation() {
       const status = document.getElementById('locStatus');
+      if (!navigator.geolocation) {
+        tell('A böngésző nem támogatja a helymeghatározást.');
+        return;
+      }
       status.textContent = "Keresés...";
       navigator.geolocation.getCurrentPosition(pos => {
-        currentPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        const lat = pos.coords.latitude, lon = pos.coords.longitude;
+        if (lat < 46.6 || lat > 47.2 || lon < 17.1 || lon > 18.3) {
+          status.textContent = '';
+          tell('A mért pozíció nem a Balaton környékén van.');
+          return;
+        }
+        const snap = (window.BalatonMarks && BalatonMarks.nearestNavigable)
+          ? BalatonMarks.nearestNavigable(lat, lon, 300)
+          : (onWater(lat, lon) ? { lat, lon } : null);
+        if (!snap || !onWater(snap.lat, snap.lon)) {
+          status.textContent = '';
+          tell('A mért pozíció a parton van, és 300 m-en belül nincs hajózható vízfelület.');
+          return;
+        }
+        const moved = haversineKm(lat, lon, snap.lat, snap.lon) > 0.005;
+        currentPos = { lat: snap.lat, lon: snap.lon };
         updatePositionMarker();
-        status.textContent = `${currentPos.lat.toFixed(5)}, ${currentPos.lon.toFixed(5)}`;
+        status.textContent = `${currentPos.lat.toFixed(5)}, ${currentPos.lon.toFixed(5)}` +
+          (moved ? ' (legközelebbi vízi pontra igazítva)' : '');
       }, err => {
         status.textContent = "Hiba: " + err.message;
         tell('GNSS hiba: ' + err.message);
-      }, { enableHighAccuracy: true });
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     }
 
     function parseCoord(v) {
@@ -1913,6 +1933,15 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const mdrCov = window._meanderOnly ? meanderCoverageNow() : null;
       const fcUntil = activeForecast ? forecastUntil(activeForecast) : (mdrCov ? mdrCov.until : null);
       if (fcUntil) maxH = Math.max(0, Math.min(maxH, (fcUntil - now) / 3600000));
+      const startOnW = onWater(start.lat, start.lon);
+      const goalOnW = onWater(goal.lat, goal.lon);
+      if (!startOnW || !goalOnW) {
+        return {
+          path: [], timed: [], totalNM: 0, totalTime: 0, ok: false, windSegments: [],
+          partial: true, distLeftNM: haversineNM(start.lat, start.lon, goal.lat, goal.lon),
+          horizonH: maxH, nodes: 0, isos: 0, offWater: !startOnW ? 'start' : 'goal'
+        };
+      }
       const maxSteps = 2000;
       const visited = new Map();
       const startNode = { lat: start.lat, lon: start.lon, t: 0, parent: null };
@@ -1948,8 +1977,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           const spdDirect = canDirect ? Math.max(getBoatSpeed(polar, wind.spd, twaG).speed, 0.55) : 0;
           const reachInStep = canDirect && dGoal <= spdDirect * dt + 1e-6;
           if (reachInStep || dGoal < 0.35) {
-            const waterOk = segmentOnWater(p, goal, strait ? 8 : 4, strait ? 0.04 : 0.12);
-            if ((reachInStep && waterOk) || (dGoal < 0.35 && (waterOk || !onWater(goal.lat, goal.lon)))) {
+            if (segmentOnWater(p, goal, 8, 0.04)) {
               const spdL = canDirect ? spdDirect
                 : getBoatSpeed(polar, wind.spd, beatNow).vmg / Math.max(0.2, Math.cos(twaG * Math.PI / 180));
               const spd = Math.max(spdL, reachInStep ? 0.55 : 0.6);
@@ -1992,7 +2020,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
             if (!strait && !toGate && angleDiff(act.heading, brgG) > 118) continue;
             const next = destinationPoint(p.lat, p.lon, act.heading, speed * dt * 1.852);
             if (!onWater(next.lat, next.lon)) continue;
-            if (!segmentOnWater(p, next, strait ? 8 : 4, strait ? 0.04 : 0.12)) continue;
+            if (!segmentOnWater(p, next, 8, 0.04)) continue;
             const t = p.t + dt;
             const k = cellKey(next.lat, next.lon);
             const prev = visited.get(k);
@@ -2359,6 +2387,14 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const target = getTarget();
       if (!target) {
         if (document.getElementById('targetSelect').value !== 'manual') tell('Válassz célpontot.');
+        return;
+      }
+      if (!onWater(currentPos.lat, currentPos.lon)) {
+        tell('A kezdőpont nincs a Balaton hajózható vízfelületén. Válassz vízi kezdőpontot.');
+        return;
+      }
+      if (!onWater(target.lat, target.lon)) {
+        tell('A célpont nincs a Balaton hajózható vízfelületén. Válassz másik célt.');
         return;
       }
       if (haversineNM(currentPos.lat, currentPos.lon, target.lat, target.lon) < 0.15) {
