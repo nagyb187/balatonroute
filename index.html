@@ -1715,7 +1715,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }).join(' · ');
     }
     function sourceLegendHtml(used, modelColor) {
-      const order = ['obs', 'meander', 'forecast'];
+      const order = ['obs', 'meander', 'forecast', 'default'];
       const set = {};
       (used || []).forEach(function (s) { set[s] = true; });
       const parts = order.filter(function (s) { return set[s]; }).map(function (s) {
@@ -1794,6 +1794,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
 
     // A "keverés" összefoglaló sor az eredmény alatt (a választott indulási szélforrás szerint).
     function nowcastNote(rows) {
+      const usedDefault = (rows || []).some(function (r) {
+        return (r.windSegments || []).some(function (s) { return s && s.src === 'default'; });
+      });
+      if (usedDefault) {
+        return 'Figyelem: előrejelzés hiányában alapértelmezett szél (225°, 6 kt) is szerepel a számításban.';
+      }
       if (rows && rows.length && rows.every(function (r) { return r.meanderOnly; })) {
         return 'Önálló MEANDER-útvonal, csak a 0–2 órás nowcast-ablakban.';
       }
@@ -1885,7 +1891,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           const a = { lat: out[i][0], lon: out[i][1] };
           const c = { lat: out[i+2][0], lon: out[i+2][1] };
           const d = haversineKm(a.lat, a.lon, c.lat, c.lon);
-          if (d < 3.8 && segmentOnWater(a, c, 8, 0.04) && (!segOk || segOk(out[i], out[i+2]))) {
+          if (d < 3.8 && segmentOnWater(a, c, 8, 0.04) && (!segOk || segOk(out[i], out[i+2], out[i+1]))) {
             out.splice(i + 1, 1);
             cut = true;
             break;
@@ -1906,7 +1912,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       let maxH = 36;
       const mdrCov = window._meanderOnly ? meanderCoverageNow() : null;
       const fcUntil = activeForecast ? forecastUntil(activeForecast) : (mdrCov ? mdrCov.until : null);
-      if (fcUntil) maxH = Math.max(1, Math.min(maxH, (fcUntil - now) / 3600000));
+      if (fcUntil) maxH = Math.max(0, Math.min(maxH, (fcUntil - now) / 3600000));
       const maxSteps = 2000;
       const visited = new Map();
       const startNode = { lat: start.lat, lon: start.lon, t: 0, parent: null };
@@ -1919,7 +1925,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const nxt = [];
         for (let i = 0; i < frontier.length; i++) {
           const p = frontier[i];
-          if (p.t >= maxH) continue;
+          if (p.t >= maxH - 1e-9) continue;
           if (hit && p.t >= hit.t) continue;
           // Már felülírt (azóta korábbi idővel elért) cella pontját nem bontjuk ki újra.
           if (visited.get(cellKey(p.lat, p.lon)) !== p) continue;
@@ -1929,11 +1935,31 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           // szorosban ~95 m), különben a cella-deduplikáció elnyeli az új pontot és a front elhal.
           const vRef = Math.max(getBoatSpeed(polar, wind.spd, 90).speed, 0.55);
           const minKm = strait ? 0.16 : 0.45;
-          const dt = Math.min(strait ? 0.2 : 0.5, Math.max(strait ? dtH * 0.4 : dtH, minKm / (vRef * 1.852)));
+          const dtRaw = Math.min(strait ? 0.2 : 0.5, Math.max(strait ? dtH * 0.4 : dtH, minKm / (vRef * 1.852)));
+          const dt = Math.min(dtRaw, maxH - p.t);
+          if (dt <= 1e-6) continue;
           const beatNow = beatAngleAt(polar, wind.spd);
-          const acts = polarActions(polar, wind);
           const brgG = calcBearing(p.lat, p.lon, goal.lat, goal.lon);
-          acts.push({ twa: angleDiff(brgG, wind.dir), heading: brgG });
+          // Cél elérése a lépésen belül (törtlépés) vagy közelről (<0,35 NM, krajc-VMG-vel is):
+          // mindig a tényleges célba érési idő alapján választunk, és a horizontot nem lépjük túl.
+          const dGoal = haversineNM(p.lat, p.lon, goal.lat, goal.lon);
+          const twaG = angleDiff(brgG, wind.dir);
+          const canDirect = twaG >= beatNow;
+          const spdDirect = canDirect ? Math.max(getBoatSpeed(polar, wind.spd, twaG).speed, 0.55) : 0;
+          const reachInStep = canDirect && dGoal <= spdDirect * dt + 1e-6;
+          if (reachInStep || dGoal < 0.35) {
+            const waterOk = segmentOnWater(p, goal, strait ? 8 : 4, strait ? 0.04 : 0.12);
+            if ((reachInStep && waterOk) || (dGoal < 0.35 && (waterOk || !onWater(goal.lat, goal.lon)))) {
+              const spdL = canDirect ? spdDirect
+                : getBoatSpeed(polar, wind.spd, beatNow).vmg / Math.max(0.2, Math.cos(twaG * Math.PI / 180));
+              const spd = Math.max(spdL, reachInStep ? 0.55 : 0.6);
+              const tArr = p.t + dGoal / spd;
+              if (tArr <= maxH + 1e-9 && (!hit || tArr < hit.t)) {
+                hit = { lat: goal.lat, lon: goal.lon, t: tArr, parent: p };
+              }
+            }
+          }
+          const acts = [{ twa: twaG, heading: brgG }].concat(polarActions(polar, wind));
           const axis = calcBearing(start.lat, start.lon, goal.lat, goal.lon);
           const spread = [0, 35, -35, 55, -55, 75, -75, 90, -90];
           for (let s = 0; s < spread.length; s++) {
@@ -1976,9 +2002,6 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
             const q = { lat: next.lat, lon: next.lon, t, parent: p };
             visited.set(k, q);
             nxt.push(q);
-            if (haversineNM(q.lat, q.lon, goal.lat, goal.lon) < 0.35) {
-              if (!hit || q.t < hit.t) hit = q;
-            }
           }
         }
         if (!nxt.length) break;
@@ -1991,17 +2014,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
 
       let reached = !!hit;
-      if (hit) {
-        const lastDt = haversineNM(hit.lat, hit.lon, goal.lat, goal.lon);
-        const wind = getWindAt(hit.lat, hit.lon, now + hit.t * 3600000);
-        const brg = calcBearing(hit.lat, hit.lon, goal.lat, goal.lon);
-        // Utolsó (<0,35 NM) szakasz: holtszögben krajcolással (beat VMG) számolunk, nem egyenes sebességgel.
-        const twaL = angleDiff(brg, wind.dir), beatL = beatAngleAt(polar, wind.spd);
-        const spdL = twaL >= beatL ? getBoatSpeed(polar, wind.spd, twaL).speed
-          : getBoatSpeed(polar, wind.spd, beatL).vmg / Math.max(0.2, Math.cos(twaL * Math.PI / 180));
-        const spd = Math.max(spdL, 0.6);
-        hit = { lat: goal.lat, lon: goal.lon, t: hit.t + lastDt / spd, parent: hit };
-      } else {
+      if (!hit) {
         // Nem ért be a horizonton belül: a célhoz legközelebbi pontig adjuk vissza (részleges útvonal).
         let best = null, bestD = 1e9;
         visited.forEach(q => {
@@ -2027,8 +2040,17 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (reached && (raw.length === 0 || haversineNM(raw[raw.length-1][0], raw[raw.length-1][1], goal.lat, goal.lon) > 0.05)) {
         raw.push([goal.lat, goal.lon]);
       }
-      // Csak akkor egyenesítünk, ha az új szakasz a beat szögnél nem élesebb.
-      const segOk = (a, c) => {
+      // Szélforrás pontonként (simítás előtt), hogy a forrásváltás ne tűnjön el a kisimításkor.
+      const rawSrc = new Map();
+      for (let i = 0; i < raw.length; i++) {
+        const pt = raw[i];
+        const ts = rawT.has(pt) ? rawT.get(pt) : 0;
+        rawSrc.set(pt, getWindAt(pt[0], pt[1], now + ts * 3600000).src);
+      }
+      // Csak akkor egyenesítünk, ha az új szakasz a beat szögnél nem élesebb,
+      // és nem olvaszt össze eltérő szélforrású szakaszokat.
+      const segOk = (a, c, mid) => {
+        if (mid && rawSrc.has(a) && rawSrc.has(mid) && rawSrc.get(a) !== rawSrc.get(mid)) return false;
         const ta = rawT.has(a) ? rawT.get(a) : 0;
         const w = getWindAt(a[0], a[1], now + ta * 3600000);
         if (!(w.spd > 0)) return true;
@@ -2425,13 +2447,13 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           <thead><tr><th>Modell</th><th>Szél induláskor</th><th>Szélforrás</th><th>Előrejelzés</th><th>ETA</th><th>Táv</th><th>Cél</th></tr></thead>
           <tbody>
             ${rows.map(r => `<tr${r.clamped ? ' style="background:#422006"' : ''}>
-              <td><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}${r === best ? ' <b>leggyorsabb</b>' : ''}</td>
+              <td><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}${r === best && r.ok ? ' <b>leggyorsabb</b>' : ''}</td>
               <td>${r.wind ? (r.wind.spd.toFixed(0) + ' kt ' + dirTxt(r.wind.dir) + ' (' + Math.round(r.wind.dir) + '°)') : '—'}${r.clamped ? ' *' : ''}</td>
               <td>${formatSourceRuns(r.windSegments, r.t)}${(r.meanderOnly || (r.windSegments || []).some(s => s.src === 'meander')) && mInfo ? '<br><span style="opacity:0.85;font-size:0.92em">' + meanderValidLabel(mInfo) + '</span>' : ''}</td>
               <td>${r.until ? ('→ ' + fmtShort(r.until)) : 'met.hu most'}</td>
               <td>${r.eta}</td>
               <td>${r.nm.toFixed(1)} NM</td>
-              <td>${r.ok ? 'igen' : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + Math.round(r.horizonH) + ' ó után)' : ''))}</td>
+              <td>${r.ok ? 'igen' : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + (r.horizonH >= 1 ? (Math.round(r.horizonH) + ' ó') : (Math.max(0, Math.round(r.horizonH * 60)) + ' p')) + ' után)' : ''))}</td>
             </tr>`).join('')}
           </tbody>
         </table>

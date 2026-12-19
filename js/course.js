@@ -683,14 +683,14 @@
       '<thead><tr><th>Modell</th><th>Szél induláskor</th><th>Szélforrás</th><th>Összidő</th><th>Táv</th><th>Pálya</th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr' + (r.clamped ? ' style="background:#422006"' : '') + '>' +
-          '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r.run ? ' (' + r.run + ')' : '') + (r === best ? ' <b>leggyorsabb</b>' : '') + '</td>' +
+          '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r.run ? ' (' + r.run + ')' : '') + (r === best && r.ok ? ' <b>leggyorsabb</b>' : '') + '</td>' +
           '<td>' + (r.wind ? (r.wind.spd.toFixed(0) + ' kt ' + dirTxt(r.wind.dir) + ' (' + Math.round(r.wind.dir) + '°)') : '—') + (r.clamped ? ' *' : '') + '</td>' +
           '<td>' + formatSourceRuns(r.windSegments, r.t) + '</td>' +
           '<td>' + r.eta + '</td>' +
           '<td>' + r.nm.toFixed(1) + ' NM</td>' +
           '<td>' + courseOkText(r) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
-      '<div class="course-legs" id="courseLegsBest"><strong>Szakaszidők – ' + best.label + (rows.length > 1 ? ' (leggyorsabb)' : '') + '</strong>' +
+      '<div class="course-legs" id="courseLegsBest"><strong>Szakaszidők – ' + best.label + (rows.length > 1 && best.ok ? ' (leggyorsabb)' : '') + '</strong>' +
       legRowsHtml(best, pts, startMs) + '</div>' +
       rows.slice(1).map(function (r) {
         return '<details class="course-legs"><summary>Szakaszidők – ' + r.label + '</summary>' + legRowsHtml(r, pts, startMs) + '</details>';
