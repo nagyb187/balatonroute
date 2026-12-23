@@ -655,7 +655,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       { lat: 46.738, lon: 17.28 }
     ];
 
-    var map, boatMarker, targetMarker, routeLine, lakePolyLayer, channelLine, landPolyLayer, shallowLayer, marasLayer;
+    var map, boatMarker, targetMarker, routeLine, lakePolyLayer, landPolyLayer, shallowLayer, marasLayer;
     var currentPos = null;
     let allStations = {};
     let playheadMarkers = [];
@@ -751,9 +751,6 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
           color: '#b91c1c', weight: 1, fillColor: '#dc2626', fillOpacity: 0.38
         }).bindPopup('Tiltott: marásvonal / déli sekély pad'))
       ).addTo(map);
-      channelLine = L.polyline(TIHANY_CHANNEL.map(p => [p.lat, p.lon]), {
-        color: '#22c55e', weight: 4, opacity: 0.95
-      }).addTo(map).bindPopup('Tihanyi hajóút (cső)');
     }
 
     function pointInPolygon(lat, lon, poly) {
