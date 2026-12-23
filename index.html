@@ -692,6 +692,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
       marasPolygons.length = 0;
       for (let i = 0; i < out.length; i++) marasPolygons.push(out[i]);
+      _waterIndex = null;
     }
 
     setInterval(() => {
@@ -760,30 +761,313 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       return false;
     }
 
-    function onWater(lat, lon) {
-      if (nearChannel(lat, lon, 0.16)) return true;
-      if (pointInPolygon(lat, lon, tihanyLand)) return false;
+    // Térbeli rácsindex a vízmaszk összes határélére (külső tópart + tiltott belső poligonok),
+    // valamint befoglalótéglalapok a gyors kizáráshoz. Egyszer épül fel (és marásvonal-frissítéskor újra).
+    let _waterIndex = null;
+    const _segHits = [];
+
+    function polyBbox(poly) {
+      let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
+      for (let i = 0; i < poly.length; i++) {
+        const y = poly[i][0], x = poly[i][1];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+      return { minY, maxY, minX, maxX };
+    }
+
+    function buildWaterEdgeIndex() {
+      const polys = [balatonPolygon, tihanyLand].concat(extraForbidden, marasPolygons);
+      let totalEdges = 0;
+      for (let p = 0; p < polys.length; p++) totalEdges += polys[p].length;
+
+      const eY1 = new Float64Array(totalEdges);
+      const eX1 = new Float64Array(totalEdges);
+      const eY2 = new Float64Array(totalEdges);
+      const eX2 = new Float64Array(totalEdges);
+      const eMinY = new Float64Array(totalEdges);
+      const eMaxY = new Float64Array(totalEdges);
+      const eMinX = new Float64Array(totalEdges);
+      const eMaxX = new Float64Array(totalEdges);
+
+      let gMinY = Infinity, gMaxY = -Infinity, gMinX = Infinity, gMaxX = -Infinity;
+      let ei = 0;
+      for (let p = 0; p < polys.length; p++) {
+        const poly = polys[p];
+        const len = poly.length;
+        for (let i = 0; i < len; i++) {
+          const a = poly[i], b = poly[(i + 1) % len];
+          const y1 = a[0], x1 = a[1], y2 = b[0], x2 = b[1];
+          eY1[ei] = y1; eX1[ei] = x1; eY2[ei] = y2; eX2[ei] = x2;
+          const mny = y1 < y2 ? y1 : y2, mxy = y1 > y2 ? y1 : y2;
+          const mnx = x1 < x2 ? x1 : x2, mxx = x1 > x2 ? x1 : x2;
+          eMinY[ei] = mny; eMaxY[ei] = mxy; eMinX[ei] = mnx; eMaxX[ei] = mxx;
+          if (mny < gMinY) gMinY = mny;
+          if (mxy > gMaxY) gMaxY = mxy;
+          if (mnx < gMinX) gMinX = mnx;
+          if (mxx > gMaxX) gMaxX = mxx;
+          ei++;
+        }
+      }
+
+      const cellLat = 0.01, cellLon = 0.015;
+      const ny = Math.max(1, Math.ceil((gMaxY - gMinY) / cellLat) + 1);
+      const nx = Math.max(1, Math.ceil((gMaxX - gMinX) / cellLon) + 1);
+      const cells = new Array(ny * nx);
+      for (let i = 0; i < totalEdges; i++) {
+        const cy0 = Math.max(0, Math.min(ny - 1, Math.floor((eMinY[i] - gMinY) / cellLat)));
+        const cy1 = Math.max(0, Math.min(ny - 1, Math.floor((eMaxY[i] - gMinY) / cellLat)));
+        const cx0 = Math.max(0, Math.min(nx - 1, Math.floor((eMinX[i] - gMinX) / cellLon)));
+        const cx1 = Math.max(0, Math.min(nx - 1, Math.floor((eMaxX[i] - gMinX) / cellLon)));
+        for (let cy = cy0; cy <= cy1; cy++) {
+          const row = cy * nx;
+          for (let cx = cx0; cx <= cx1; cx++) {
+            let arr = cells[row + cx];
+            if (!arr) { arr = []; cells[row + cx] = arr; }
+            arr.push(i);
+          }
+        }
+      }
+
+      let chMinY = Infinity, chMaxY = -Infinity, chMinX = Infinity, chMaxX = -Infinity;
+      for (let i = 0; i < TIHANY_CHANNEL.length; i++) {
+        const c = TIHANY_CHANNEL[i];
+        if (c.lat < chMinY) chMinY = c.lat;
+        if (c.lat > chMaxY) chMaxY = c.lat;
+        if (c.lon < chMinX) chMinX = c.lon;
+        if (c.lon > chMaxX) chMaxX = c.lon;
+      }
+      const chPadY = 0.0022, chPadX = 0.0032; // > 0,16 km Tihany-csatorna sugár
+
+      return {
+        eY1, eX1, eY2, eX2, eMinY, eMaxY, eMinX, eMaxX,
+        gMinY, gMinX, cellLat, cellLon, ny, nx, cells,
+        stamp: new Int32Array(totalEdges), queryId: 0,
+        balatonBox: polyBbox(balatonPolygon),
+        tihanyBox: polyBbox(tihanyLand),
+        extraBoxes: extraForbidden.map(polyBbox),
+        marasBoxes: marasPolygons.map(polyBbox),
+        channelBox: { minY: chMinY - chPadY, maxY: chMaxY + chPadY, minX: chMinX - chPadX, maxX: chMaxX + chPadX }
+      };
+    }
+
+    function getWaterEdgeIndex() {
+      if (!_waterIndex) _waterIndex = buildWaterEdgeIndex();
+      return _waterIndex;
+    }
+
+    function inBox(lat, lon, box) {
+      return lat >= box.minY && lat <= box.maxY && lon >= box.minX && lon <= box.maxX;
+    }
+
+    function onWaterPolyOnly(lat, lon, idx) {
+      if (!inBox(lat, lon, idx.balatonBox)) return false;
+      if (inBox(lat, lon, idx.tihanyBox) && pointInPolygon(lat, lon, tihanyLand)) return false;
       for (let i = 0; i < extraForbidden.length; i++) {
-        if (pointInPolygon(lat, lon, extraForbidden[i])) return false;
+        if (inBox(lat, lon, idx.extraBoxes[i]) && pointInPolygon(lat, lon, extraForbidden[i])) return false;
       }
       for (let i = 0; i < marasPolygons.length; i++) {
-        if (pointInPolygon(lat, lon, marasPolygons[i])) return false;
+        if (inBox(lat, lon, idx.marasBoxes[i]) && pointInPolygon(lat, lon, marasPolygons[i])) return false;
       }
       return pointInPolygon(lat, lon, balatonPolygon);
     }
 
-    // spacingKm: ha megadva, legalább ilyen sűrűn mintavételezünk (hosszú szakasz se vághasson át
-    // partszögleten, pl. Tihanyrévnél, ahol a rögzített 4-8 minta 200-500 m-enként mintázott).
-    function segmentOnWater(a, b, samples, spacingKm) {
-      let n = samples || 10;
-      if (spacingKm) n = Math.max(n, Math.ceil(haversineKm(a.lat, a.lon, b.lat, b.lon) / spacingKm));
-      for (let i = 0; i <= n; i++) {
-        const t = i / n;
-        const lat = a.lat + (b.lat - a.lat) * t;
-        const lon = a.lon + (b.lon - a.lon) * t;
-        if (!onWater(lat, lon)) return false;
+    function onWater(lat, lon) {
+      const idx = getWaterEdgeIndex();
+      if (inBox(lat, lon, idx.channelBox) && nearChannel(lat, lon, 0.16)) return true;
+      return onWaterPolyOnly(lat, lon, idx);
+    }
+
+    function collectEdgeHits(idx, ay, ax, dx, dy, minY, maxY, minX, maxX, out) {
+      out.length = 0;
+      const ny = idx.ny, nx = idx.nx;
+      const cy0 = Math.max(0, Math.min(ny - 1, Math.floor((minY - idx.gMinY) / idx.cellLat)));
+      const cy1 = Math.max(0, Math.min(ny - 1, Math.floor((maxY - idx.gMinY) / idx.cellLat)));
+      const cx0 = Math.max(0, Math.min(nx - 1, Math.floor((minX - idx.gMinX) / idx.cellLon)));
+      const cx1 = Math.max(0, Math.min(nx - 1, Math.floor((maxX - idx.gMinX) / idx.cellLon)));
+      const qid = ++idx.queryId;
+      const stamp = idx.stamp, cells = idx.cells;
+      const eY1 = idx.eY1, eX1 = idx.eX1, eY2 = idx.eY2, eX2 = idx.eX2;
+      const eMinY = idx.eMinY, eMaxY = idx.eMaxY, eMinX = idx.eMinX, eMaxX = idx.eMaxX;
+
+      for (let cy = cy0; cy <= cy1; cy++) {
+        const row = cy * nx;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const arr = cells[row + cx];
+          if (!arr) continue;
+          for (let k = 0; k < arr.length; k++) {
+            const e = arr[k];
+            if (stamp[e] === qid) continue;
+            stamp[e] = qid;
+            if (eMaxY[e] < minY || eMinY[e] > maxY || eMaxX[e] < minX || eMinX[e] > maxX) continue;
+            const y1 = eY1[e], x1 = eX1[e], ex = eX2[e] - x1, ey = eY2[e] - y1;
+            const denom = dx * ey - dy * ex;
+            const rx = x1 - ax, ry = y1 - ay;
+            if (Math.abs(denom) > 1e-15) {
+              const t = (rx * ey - ry * ex) / denom;
+              if (t < -1e-12 || t > 1 + 1e-12) continue;
+              const u = (rx * dy - ry * dx) / denom;
+              if (u < -1e-12 || u > 1 + 1e-12) continue;
+              out.push(t < 0 ? 0 : (t > 1 ? 1 : t));
+            } else {
+              const scale = Math.abs(dx) + Math.abs(dy);
+              if (scale > 1e-15 && Math.abs(rx * dy - ry * dx) <= 1e-12 * scale) {
+                let t1, t2;
+                if (Math.abs(dx) >= Math.abs(dy)) {
+                  t1 = (x1 - ax) / dx;
+                  t2 = (eX2[e] - ax) / dx;
+                } else {
+                  t1 = (y1 - ay) / dy;
+                  t2 = (eY2[e] - ay) / dy;
+                }
+                const lo = Math.max(0, Math.min(t1, t2));
+                const hi = Math.min(1, Math.max(t1, t2));
+                if (hi >= lo) { out.push(lo, hi); }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function subIntervalChannelOk(ay, ax, dy, dx, t0, t1, segKm) {
+      const subKm = segKm * (t1 - t0);
+      const n = Math.max(2, Math.ceil(subKm / 0.015));
+      for (let i = 1; i < n; i++) {
+        const t = t0 + (t1 - t0) * (i / n);
+        if (!onWater(ay + dy * t, ax + dx * t)) return false;
       }
       return true;
+    }
+
+    // Pontos szakasz–vízmaszk ellenőrzés térbeli élindexszel:
+    // nyílt vízen gyors befoglalótéglalap-szűrés, metszéskor a metszéspontok közötti
+    // szakaszok felezőpontját minősíti (a Tihanyi hajóút kivételével együtt).
+    function segmentOnWater(a, b, samples, spacingKm) {
+      const idx = getWaterEdgeIndex();
+      const ay = a.lat, ax = a.lon, by = b.lat, bx = b.lon;
+      const aPoly = onWaterPolyOnly(ay, ax, idx);
+      const aCh = !aPoly && inBox(ay, ax, idx.channelBox) && nearChannel(ay, ax, 0.16);
+      if (!aPoly && !aCh) return false;
+      const bPoly = onWaterPolyOnly(by, bx, idx);
+      const bCh = !bPoly && inBox(by, bx, idx.channelBox) && nearChannel(by, bx, 0.16);
+      if (!bPoly && !bCh) return false;
+
+      const dx = bx - ax, dy = by - ay;
+      if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) return true;
+
+      const minY = ay < by ? ay : by, maxY = ay > by ? ay : by;
+      const minX = ax < bx ? ax : bx, maxX = ax > bx ? ax : bx;
+      const cb = idx.channelBox;
+      const nearChBox = !(maxY < cb.minY || minY > cb.maxY || maxX < cb.minX || minX > cb.maxX);
+
+      collectEdgeHits(idx, ay, ax, dx, dy, minY, maxY, minX, maxX, _segHits);
+      if (_segHits.length === 0) {
+        if (aPoly) return true;
+        return subIntervalChannelOk(ay, ax, dy, dx, 0, 1, haversineKm(ay, ax, by, bx));
+      }
+
+      _segHits.push(0, 1);
+      _segHits.sort((u, v) => u - v);
+      let segKm = -1;
+      for (let i = 0; i + 1 < _segHits.length; i++) {
+        const t0 = _segHits[i], t1 = _segHits[i + 1];
+        if (t1 - t0 <= 1e-9) continue;
+        const tm = 0.5 * (t0 + t1);
+        const my = ay + dy * tm, mx = ax + dx * tm;
+        if (onWaterPolyOnly(my, mx, idx)) continue;
+        if (nearChBox && inBox(my, mx, cb) && nearChannel(my, mx, 0.16)) {
+          if (segKm < 0) segKm = haversineKm(ay, ax, by, bx);
+          if (!subIntervalChannelOk(ay, ax, dy, dx, t0, t1, segKm)) return false;
+          continue;
+        }
+        return false;
+      }
+      return true;
+    }
+
+    function segmentCrossSpan(a, b) {
+      const idx = getWaterEdgeIndex();
+      const ay = a.lat, ax = a.lon, dx = b.lon - ax, dy = b.lat - ay;
+      const minY = ay < b.lat ? ay : b.lat, maxY = ay > b.lat ? ay : b.lat;
+      const minX = ax < b.lon ? ax : b.lon, maxX = ax > b.lon ? ax : b.lon;
+      const hits = [];
+      collectEdgeHits(idx, ay, ax, dx, dy, minY, maxY, minX, maxX, hits);
+      hits.push(0, 1);
+      hits.sort((u, v) => u - v);
+      let tFirst = 1, tLast = 0;
+      for (let i = 0; i + 1 < hits.length; i++) {
+        const t0 = hits[i], t1 = hits[i + 1];
+        if (t1 - t0 <= 1e-9) continue;
+        const tm = 0.5 * (t0 + t1);
+        if (!onWater(ay + dy * tm, ax + dx * tm)) {
+          if (t0 < tFirst) tFirst = t0;
+          if (t1 > tLast) tLast = t1;
+        }
+      }
+      return tLast > tFirst ? [tFirst, tLast] : [0.5, 0.5];
+    }
+
+    function legSailingTime(from, to, tStart, polar, now, maxH) {
+      const dNM = haversineNM(from.lat, from.lon, to.lat, to.lon);
+      if (dNM <= 1e-7) return tStart;
+      const w = getWindAt(from.lat, from.lon, now + tStart * 3600000);
+      const beat = beatAngleAt(polar, w.spd);
+      const brg = calcBearing(from.lat, from.lon, to.lat, to.lon);
+      const twa = angleDiff(brg, w.dir);
+      const canDirect = twa >= beat;
+      if (!canDirect && dNM >= 0.35) return null;
+      const spdL = canDirect
+        ? Math.max(getBoatSpeed(polar, w.spd, twa).speed, 0.55)
+        : getBoatSpeed(polar, w.spd, beat).vmg / Math.max(0.2, Math.cos(twa * Math.PI / 180));
+      const spd = Math.max(spdL, canDirect ? 0.55 : 0.6);
+      const tEnd = tStart + dNM / spd;
+      if (tEnd > maxH + 1e-9) return null;
+      return tEnd;
+    }
+
+    // Ütközéskor korlátozott számú közeli, vitorlázható 2 szakaszos kerülőt próbál (p -> mid -> target),
+    // újraszámolva a polár- és szélalapú szakaszidőket.
+    function findLocalDetour(p, target, polar, now, maxH) {
+      const cosLat = Math.cos(((p.lat + target.lat) * 0.5) * Math.PI / 180);
+      const dxKm = (target.lon - p.lon) * 111.32 * cosLat;
+      const dyKm = (target.lat - p.lat) * 110.57;
+      const lenKm = Math.hypot(dxKm, dyKm);
+      if (lenKm < 1e-5) return null;
+      const nx = -dyKm / lenKm, ny = dxKm / lenKm;
+      const span = segmentCrossSpan(p, target);
+      const tCenters = [0.5 * (span[0] + span[1])];
+      if (Math.abs(tCenters[0] - 0.5) > 0.12) tCenters.push(0.5);
+      const offsetsKm = [0.012, 0.025, 0.06, 0.14, 0.28];
+      let best = null;
+      for (let c = 0; c < tCenters.length; c++) {
+        const tc = tCenters[c];
+        const baseLat = p.lat + (target.lat - p.lat) * tc;
+        const baseLon = p.lon + (target.lon - p.lon) * tc;
+        for (let side = -1; side <= 1; side += 2) {
+          for (let k = 0; k < offsetsKm.length; k++) {
+            const off = offsetsKm[k];
+            const mid = {
+              lat: baseLat + (side * off * ny) / 110.57,
+              lon: baseLon + (side * off * nx) / (111.32 * cosLat)
+            };
+            if (!onWater(mid.lat, mid.lon)) continue;
+            if (!segmentOnWater(p, mid) || !segmentOnWater(mid, target)) continue;
+            const tMid = legSailingTime(p, mid, p.t, polar, now, maxH);
+            if (tMid == null) continue;
+            const tArr = legSailingTime(mid, target, tMid, polar, now, maxH);
+            if (tArr == null) continue;
+            if (!best || tArr < best.tArr) {
+              best = { mid, tMid, tArr };
+            }
+            break;
+          }
+        }
+        if (best) break;
+      }
+      return best;
     }
 
     function inStraitZone(lat, lon) {
@@ -1985,6 +2269,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
               if (tArr <= maxH + 1e-9 && (!hit || tArr < hit.t)) {
                 hit = { lat: goal.lat, lon: goal.lon, t: tArr, parent: p };
               }
+            } else {
+              const det = findLocalDetour(p, goal, polar, now, maxH);
+              if (det && (!hit || det.tArr < hit.t)) {
+                const midNode = { lat: det.mid.lat, lon: det.mid.lon, t: det.tMid, parent: p };
+                hit = { lat: goal.lat, lon: goal.lon, t: det.tArr, parent: midNode };
+              }
             }
           }
           const acts = [{ twa: twaG, heading: brgG }].concat(polarActions(polar, wind));
@@ -2085,6 +2375,19 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         return angleDiff(calcBearing(a[0], a[1], c[0], c[1]), w.dir) >= beatAngleAt(polar, w.spd) - 1;
       };
       const path = smoothPath(raw, segOk);
+      // Végleges nyomvonal vízmaszk-ellenőrzése (célba futással együtt):
+      // ha bármely szakasz kilépne a vízről, ne jelezzünk sikeres érkezést.
+      let finalDistLeftNM = distLeftNM;
+      if (reached && path.length >= 2) {
+        for (let i = 1; i < path.length; i++) {
+          if (!segmentOnWater({ lat: path[i - 1][0], lon: path[i - 1][1] }, { lat: path[i][0], lon: path[i][1] })) {
+            reached = false;
+            path.length = i;
+            finalDistLeftNM = path.length ? haversineNM(path[path.length - 1][0], path[path.length - 1][1], goal.lat, goal.lon) : haversineNM(start.lat, start.lon, goal.lat, goal.lon);
+            break;
+          }
+        }
+      }
       let totalNM = 0;
       for (let i = 1; i < path.length; i++) {
         totalNM += haversineNM(path[i-1][0], path[i-1][1], path[i][0], path[i][1]);
@@ -2117,7 +2420,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const timed = path.map((pt, i) => ({ lat: pt[0], lon: pt[1], t: nodeT[i], rt: true }));
       return {
         path, timed, totalNM, totalTime: totalT, ok: reached, windSegments,
-        partial: !reached, distLeftNM, horizonH: maxH,
+        partial: !reached, distLeftNM: finalDistLeftNM, horizonH: maxH,
         nodes: visited.size, isos: Math.max(1, Math.round((hit ? hit.t : 0) * 2))
       };
     }
@@ -3498,6 +3801,3 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="js/feedback.js" data-feedback-worker="https://balatonrouting-feedback.4g6gh9h496.workers.dev" data-turnstile-sitekey="0x4AAAAAAGSpJVrzphAiFuhk"></script>
   <script src="js/analytics.js" data-cf-token="4441cfd4d44c40bd8c417b41e892a06d"></script>
-  <!-- End Cloudflare Web Analytics -->
-</body>
-</html>
