@@ -78,6 +78,64 @@
       vertical-align: 2px;
       flex-shrink: 0;
     }
+    .model-summary-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin: 8px 0 6px;
+      font-size: 0.82rem;
+      line-height: 1.35;
+      color: #e2e8f0;
+    }
+    .model-summary-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 6px;
+    }
+    .model-summary-meta {
+      color: #cbd5e1;
+      font-size: 0.78rem;
+    }
+    .goal-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.55);
+      box-shadow: 0 0 0 1px rgba(15,23,42,0.25);
+    }
+    .goal-dot.ok { background: #22c55e; }
+    .goal-dot.fail { background: #ef4444; }
+    .legend-item .goal-dot { margin-right: 5px; }
+    .goal-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .goal-status.fail {
+      color: #fecaca;
+      font-weight: 500;
+    }
+    .summary-table { width: 100%; table-layout: auto; }
+    .summary-table th, .summary-table td { vertical-align: middle; }
+    .summary-table .model-cell { font-weight: 500; }
+    .summary-table .fastest-tag {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #fde68a;
+      margin-left: 4px;
+    }
+    @media (max-width: 600px) {
+      .result { padding: 10px; }
+      .legend-row { gap: 4px 10px; font-size: 0.75rem; }
+      .summary-table { font-size: 0.76rem; }
+      .summary-table th { padding: 6px 4px; line-height: 1.2; }
+      .summary-table td { padding: 6px 4px; line-height: 1.25; }
+      .summary-table .fastest-tag { display: block; margin-left: 0; margin-top: 1px; }
+    }
     .meander-attr {
       margin-top: 10px;
       font-size: 0.78rem;
@@ -2022,6 +2080,38 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       });
       return parts.join('');
     }
+    function goalLegendHtml() {
+      return '<span class="legend-item"><span class="goal-dot ok"></span>beért</span>' +
+        '<span class="legend-item"><span class="goal-dot fail"></span>nem ért be</span>';
+    }
+    function modelHorizonMeta(r) {
+      const bits = [];
+      if (r.run && r.run !== 'most') bits.push(r.run);
+      if (r.until) bits.push('→ ' + fmtShort(r.until));
+      else bits.push(bits.length ? 'most' : 'met.hu most');
+      return bits.join(' · ');
+    }
+    function modelGoalStatusHtml(r, customFailText) {
+      if (r.ok) {
+        return '<span class="goal-status ok" title="Célba ért"><span class="goal-dot ok" aria-label="Célba ért"></span></span>';
+      }
+      const failTxt = customFailText != null
+        ? customFailText
+        : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + (r.horizonH >= 1 ? (Math.round(r.horizonH) + ' ó') : (Math.max(0, Math.round(r.horizonH * 60)) + ' p')) + ' után)' : ''));
+      return '<span class="goal-status fail" title="Nem ért be"><span class="goal-dot fail" aria-label="Nem ért be"></span><span>' + failTxt + '</span></span>';
+    }
+    function modelSummaryListHtml(rows, failTextFn) {
+      return '<div class="model-summary-list">' + rows.map(function (r) {
+        const meta = modelHorizonMeta(r);
+        const failTxt = failTextFn ? failTextFn(r) : null;
+        return '<div class="model-summary-item">' +
+          '<span class="swatch" style="background:' + r.color + ';margin-right:0"></span>' +
+          '<span>' + r.label + '</span>' +
+          (meta ? '<span class="model-summary-meta">(' + meta + ')</span>' : '') +
+          modelGoalStatusHtml(r, failTxt) +
+          '</div>';
+      }).join('') + '</div>';
+    }
     function collectSources(rows) {
       const set = {};
       (rows || []).forEach(function (r) {
@@ -2775,19 +2865,16 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       status.innerHTML = `
         <strong>${target.name}</strong> • ${jobs.length} útvonal<br>
         Indulás: ${startLabel}<br>
-        <div class="legend-row">${rows.map(r => `<span class="legend-item"><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}</span>`).join('')}</div>
-        <div class="legend-row">${srcLeg}</div>
-        <table class="wind-table">
-          <thead><tr><th>Modell</th><th>Szél induláskor</th><th>Szélforrás</th><th>Előrejelzés</th><th>ETA</th><th>Táv</th><th>Cél</th></tr></thead>
+        ${modelSummaryListHtml(rows)}
+        <div class="legend-row">${srcLeg}${goalLegendHtml()}</div>
+        <table class="wind-table summary-table">
+          <thead><tr><th>Modell</th><th>Szél induláskor</th><th class="num">ETA</th><th class="num">Táv</th></tr></thead>
           <tbody>
             ${rows.map(r => `<tr${r.clamped ? ' style="background:#422006"' : ''}>
-              <td><span class="swatch" style="background:${r.color}"></span>${r.label}${r.run ? ' (' + r.run + ')' : ''}${r === best && r.ok ? ' <b>leggyorsabb</b>' : ''}</td>
+              <td class="model-cell"><span class="swatch" style="background:${r.color}"></span>${r.label}${r === best && r.ok ? '<span class="fastest-tag">leggyorsabb</span>' : ''}</td>
               <td>${r.wind ? (r.wind.spd.toFixed(0) + ' kt ' + dirTxt(r.wind.dir) + ' (' + Math.round(r.wind.dir) + '°)') : '—'}${r.clamped ? ' *' : ''}</td>
-              <td>${formatSourceRuns(r.windSegments, r.t)}${(r.meanderOnly || (r.windSegments || []).some(s => s.src === 'meander')) && mInfo ? '<br><span style="opacity:0.85;font-size:0.92em">' + meanderValidLabel(mInfo) + '</span>' : ''}</td>
-              <td>${r.until ? ('→ ' + fmtShort(r.until)) : 'met.hu most'}</td>
-              <td>${r.eta}</td>
-              <td>${r.nm.toFixed(1)} NM</td>
-              <td>${r.ok ? 'igen' : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + (r.horizonH >= 1 ? (Math.round(r.horizonH) + ' ó') : (Math.max(0, Math.round(r.horizonH * 60)) + ' p')) + ' után)' : ''))}</td>
+              <td class="num">${r.eta}</td>
+              <td class="num">${r.nm.toFixed(1)} NM</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -3405,14 +3492,18 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       status.innerHTML =
         '<strong>' + (lastSnapshot.toName || 'Megosztott útvonal') + '</strong> • mentett útvonal<br>' +
         'Indulás: ' + startLabel + (computed ? '<br>Számítva: ' + computed : '') + '<br>' +
-        '<div class="legend-row"><span class="legend-item"><span class="swatch" style="background:' + snap.color + '"></span>' +
-        (snap.label || 'Útvonal') + (snap.run ? ' (' + snap.run + ')' : '') + '</span></div>' +
-        '<table class="wind-table"><thead><tr><th>Modell</th><th>ETA</th><th>Táv</th><th>Cél</th></tr></thead><tbody>' +
-        '<tr><td><span class="swatch" style="background:' + snap.color + '"></span>' +
-        (snap.label || 'Útvonal') + (snap.run ? ' (' + snap.run + ')' : '') + '</td>' +
-        '<td>' + (snap.eta || '') + '</td>' +
-        '<td>' + (isFinite(snap.nm) ? snap.nm.toFixed(1) + ' NM' : '—') + '</td>' +
-        '<td>' + (snap.ok ? 'igen' : 'nem ért be') + '</td></tr></tbody></table>' +
+        '<div class="model-summary-list"><div class="model-summary-item">' +
+        '<span class="swatch" style="background:' + snap.color + ';margin-right:0"></span>' +
+        '<span>' + (snap.label || 'Útvonal') + '</span>' +
+        (snap.run ? '<span class="model-summary-meta">(' + snap.run + ')</span>' : '') +
+        modelGoalStatusHtml({ ok: !!snap.ok }, snap.ok ? null : 'nem ért be') +
+        '</div></div>' +
+        '<div class="legend-row">' + goalLegendHtml() + '</div>' +
+        '<table class="wind-table summary-table"><thead><tr><th>Modell</th><th class="num">ETA</th><th class="num">Táv</th></tr></thead><tbody>' +
+        '<tr><td class="model-cell"><span class="swatch" style="background:' + snap.color + '"></span>' +
+        (snap.label || 'Útvonal') + '</td>' +
+        '<td class="num">' + (snap.eta || '') + '</td>' +
+        '<td class="num">' + (isFinite(snap.nm) ? snap.nm.toFixed(1) + ' NM' : '—') + '</td></tr></tbody></table>' +
         '<span style="font-size:0.8rem;opacity:0.85;">Ez a megosztáskor kiszámolt útvonal, nem élő számítás.</span>';
 
       setupScrub([{

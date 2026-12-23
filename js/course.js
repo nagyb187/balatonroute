@@ -167,7 +167,7 @@
     '.course-mark.start { background: #22c55e; }',
     '.course-mark.finish { background: #ef4444; color: #fff; }',
     '.course-mark.wide { width: 34px; margin-left: -5px; }',
-    '@media (max-width: 600px) { #courseAddRow > div, #courseManualRow > div { width: 100%; } #courseList li { padding: 6px; } .course-legs .wind-table { font-size: 0.76rem; } }'
+    '@media (max-width: 600px) { #courseAddRow > div, #courseManualRow > div { width: 100%; } #courseList li { padding: 6px; } .course-legs .wind-table { font-size: 0.70rem; } .course-leg-table th, .course-leg-table td { padding: 5px 3px; line-height: 1.2; } .course-leg-table td:nth-child(2) { overflow-wrap: break-word; } }'
   ].join('\n');
 
   function injectCss() {
@@ -613,7 +613,7 @@
     if (row.ok) return 'igen';
     if (!row.stop) return 'nem ért be';
     var k = row.stop.leg + 1;
-    return 'nem ért be: ' + k + '. szakasz, ' + row.stop.reason;
+    return 'nem ért be: ' + k + '. szakasz' + (row.distLeftNM ? ' (még ' + row.distLeftNM.toFixed(1) + ' NM)' : '');
   }
 
   async function planCourse() {
@@ -689,19 +689,17 @@
     var title = namesOf(pts).map(escapeHtml).join(' → ');
     var html = '<strong>Pálya: ' + title + '</strong> • ' + (pts.length - 1) + ' szakasz • ' + jobs.length + ' útvonal<br>' +
       'Indulás: ' + startLabel + '<br>' +
-      '<div class="legend-row">' + rows.map(function (r) { return '<span class="legend-item"><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r.run ? ' (' + r.run + ')' : '') + '</span>'; }).join('') + '</div>' +
-      '<div class="legend-row">' + srcLeg + '</div>' +
-      '<div style="overflow-x:auto"><table class="wind-table course-summary">' +
-      '<thead><tr><th>Modell</th><th>Szél induláskor</th><th>Szélforrás</th><th>Összidő</th><th>Táv</th><th>Pálya</th></tr></thead><tbody>' +
+      modelSummaryListHtml(rows, function (r) { return r.ok ? null : courseOkText(r); }) +
+      '<div class="legend-row">' + srcLeg + goalLegendHtml() + '</div>' +
+      '<table class="wind-table summary-table course-summary">' +
+      '<thead><tr><th>Modell</th><th>Szél induláskor</th><th class="num">Összidő</th><th class="num">Táv</th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr' + (r.clamped ? ' style="background:#422006"' : '') + '>' +
-          '<td><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r.run ? ' (' + r.run + ')' : '') + (r === best && r.ok ? ' <b>leggyorsabb</b>' : '') + '</td>' +
+          '<td class="model-cell"><span class="swatch" style="background:' + r.color + '"></span>' + r.label + (r === best && r.ok ? '<span class="fastest-tag">leggyorsabb</span>' : '') + '</td>' +
           '<td>' + (r.wind ? (r.wind.spd.toFixed(0) + ' kt ' + dirTxt(r.wind.dir) + ' (' + Math.round(r.wind.dir) + '°)') : '—') + (r.clamped ? ' *' : '') + '</td>' +
-          '<td>' + formatSourceRuns(r.windSegments, r.t) + '</td>' +
-          '<td>' + r.eta + '</td>' +
-          '<td>' + r.nm.toFixed(1) + ' NM</td>' +
-          '<td>' + courseOkText(r) + '</td></tr>';
-      }).join('') + '</tbody></table></div>' +
+          '<td class="num">' + r.eta + '</td>' +
+          '<td class="num">' + r.nm.toFixed(1) + ' NM</td></tr>';
+      }).join('') + '</tbody></table>' +
       '<div class="course-legs" id="courseLegsBest"><strong>Szakaszidők – ' + best.label + (rows.length > 1 && best.ok ? ' (leggyorsabb)' : '') + '</strong>' +
       legRowsHtml(best, pts, startMs) + '</div>' +
       rows.slice(1).map(function (r) {
@@ -805,12 +803,16 @@
     status.innerHTML =
       '<strong>Pálya: ' + names.map(escapeHtml).join(' → ') + '</strong> • ' + legs.length + ' szakasz • mentett útvonal<br>' +
       'Indulás: ' + new Date(startMs).toLocaleString('hu-HU') + (computed ? '<br>Számítva: ' + computed : '') + '<br>' +
-      '<div class="legend-row"><span class="legend-item"><span class="swatch" style="background:' + snap.color + '"></span>' +
-      escapeHtml(snap.label || 'Útvonal') + (snap.run ? ' (' + escapeHtml(snap.run) + ')' : '') + '</span></div>' +
-      '<table class="wind-table course-summary"><thead><tr><th>Modell</th><th>Összidő</th><th>Táv</th><th>Pálya</th></tr></thead><tbody>' +
-      '<tr><td><span class="swatch" style="background:' + snap.color + '"></span>' + escapeHtml(snap.label || 'Útvonal') + '</td>' +
-      '<td>' + fmtDur(sch.totalMin) + '</td><td>' + (isFinite(snap.nm) ? snap.nm.toFixed(1) + ' NM' : '—') + '</td>' +
-      '<td>' + (ok ? 'igen' : 'nem ért be') + '</td></tr></tbody></table>' +
+      '<div class="model-summary-list"><div class="model-summary-item">' +
+      '<span class="swatch" style="background:' + snap.color + ';margin-right:0"></span>' +
+      '<span>' + escapeHtml(snap.label || 'Útvonal') + '</span>' +
+      (snap.run ? '<span class="model-summary-meta">(' + escapeHtml(snap.run) + ')</span>' : '') +
+      modelGoalStatusHtml({ ok: ok }, ok ? null : 'nem ért be') +
+      '</div></div>' +
+      '<div class="legend-row">' + goalLegendHtml() + '</div>' +
+      '<table class="wind-table summary-table course-summary"><thead><tr><th>Modell</th><th class="num">Összidő</th><th class="num">Táv</th></tr></thead><tbody>' +
+      '<tr><td class="model-cell"><span class="swatch" style="background:' + snap.color + '"></span>' + escapeHtml(snap.label || 'Útvonal') + '</td>' +
+      '<td class="num">' + fmtDur(sch.totalMin) + '</td><td class="num">' + (isFinite(snap.nm) ? snap.nm.toFixed(1) + ' NM' : '—') + '</td></tr></tbody></table>' +
       '<div class="course-legs" id="courseLegsBest"><strong>Szakaszidők</strong>' + legRowsHtml(row, pts, startMs) + '</div>' +
       '<span style="font-size:0.8rem;opacity:0.85;">Ez a megosztáskor kiszámolt pálya, nem élő számítás.</span>';
     setupScrub([{ label: snap.label || 'Megosztott pálya', color: snap.color, t: snap.t || snap.durationH || 0, timed: snap.timed, run: snap.run || '', fc: null, ok: ok }]);
