@@ -4,16 +4,81 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f172a">
-  <title>Fejlesztések – Balaton Routing</title>
+  <title>Balatoni útvonaltervező fejlesztései – Balaton Routing</title>
   <link rel="icon" type="image/png" href="icon.png" sizes="512x512">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="canonical" href="https://balatonrouting.hu/fejlesztesek.html">
-  <meta name="description" content="A Balaton Routing tervezett és elkészült fejlesztései röviden: pályatervezés, polár, szél és a már elérhető funkciók.">
   <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Balaton Routing">
   <meta property="og:url" content="https://balatonrouting.hu/fejlesztesek.html">
-  <meta property="og:title" content="Fejlesztések – Balaton Routing">
-  <meta property="og:description" content="Tervezett és elkészült fejlesztések röviden, vitorlázóknak.">
+  <meta property="og:title" content="Balatoni útvonaltervező fejlesztései – Balaton Routing">
+  <meta property="og:description" content="A Balaton Routing, a balatoni vitorlás útvonaltervező tervezett és elkészült fejlesztései: pályatervezés, hajópolárok, időjárási adatok és izokron számítás.">
   <meta property="og:locale" content="hu_HU">
+  <meta property="og:image" content="https://balatonrouting.hu/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Balatoni útvonaltervező fejlesztései – Balaton Routing">
+  <meta name="twitter:description" content="A Balaton Routing, a balatoni vitorlás útvonaltervező tervezett és elkészült fejlesztései: pályatervezés, hajópolárok, időjárási adatok és izokron számítás.">
+  <meta name="twitter:image" content="https://balatonrouting.hu/og-image.png">
+  <meta name="twitter:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://balatonrouting.hu/fejlesztesek.html#webpage",
+        "url": "https://balatonrouting.hu/fejlesztesek.html",
+        "name": "Balatoni útvonaltervező fejlesztései – Balaton Routing",
+        "description": "A Balaton Routing, a balatoni vitorlás útvonaltervező tervezett és elkészült fejlesztései: pályatervezés, hajópolárok, időjárási adatok és izokron számítás.",
+        "inLanguage": "hu",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://balatonrouting.hu/#website",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "about": {
+          "@type": "WebApplication",
+          "@id": "https://balatonrouting.hu/#app",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://balatonrouting.hu/og-image.png",
+          "width": 1200,
+          "height": 630
+        },
+        "breadcrumb": {
+          "@id": "https://balatonrouting.hu/fejlesztesek.html#breadcrumb"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://balatonrouting.hu/fejlesztesek.html#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Balaton Routing",
+            "item": "https://balatonrouting.hu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Fejlesztések",
+            "item": "https://balatonrouting.hu/fejlesztesek.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <meta name="description" content="A Balaton Routing, a balatoni vitorlás útvonaltervező tervezett és elkészült fejlesztései: pályatervezés, hajópolárok, időjárási adatok és izokron számítás.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
@@ -22,7 +87,7 @@
     .header-logo { width: 36px; height: 36px; border-radius: 18%; flex-shrink: 0; display: block; }
     .header h1 { font-size: 1.05rem; font-weight: 600; line-height: 1.15; }
     .header h1 a { color: inherit; text-decoration: none; }
-    .header-sub { margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
+    .header-sub { display: block; margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
     .header-nb { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 400; color: #64748b; text-decoration: none; letter-spacing: 0.01em; line-height: 1.2; }
     .header-nb:hover { color: #94a3b8; text-decoration: underline; }
     .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
@@ -56,10 +121,9 @@
 <body>
   <div class="header">
     <div class="header-brand">
-      <a href="index.html"><img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing"></a>
+      <a href="./"><img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing"></a>
       <div>
-        <h1><a href="index.html">Balaton Routing</a></h1>
-        <p class="header-sub">Tervezett és elkészült fejlesztések</p>
+        <h1><a href="./">Balaton Routing</a> <span class="header-sub">A vitorlás útvonaltervező fejlesztései</span></h1>
         <a class="header-nb" href="https://nbsailing.hu" target="_blank" rel="noopener">NB Sailing projekt</a>
       </div>
     </div>
@@ -109,7 +173,7 @@
   </div>
   <footer class="site-footer">
     <p class="footer-links">
-      <a href="index.html">← Vissza a tervezőhöz</a>
+      <a href="./">← Vissza a tervezőhöz</a>
       ·
       <a href="howto.html">📖 Hogyan működik?</a>
       ·

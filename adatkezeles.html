@@ -4,18 +4,88 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f172a">
-  <title>Adatkezelési tájékoztató – Balaton Routing</title>
-  <meta name="description" content="Milyen adatok keletkeznek a balatonrouting.hu használatakor, és kik kezelik őket.">
+  <title>Balatoni útvonaltervező adatkezelése – Balaton Routing</title>
+  <meta name="description" content="Milyen adatok keletkeznek a Balaton Routing balatoni vitorlás útvonaltervező használatakor, és kik kezelik őket.">
   <link rel="icon" type="image/png" href="icon.png" sizes="512x512">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="canonical" href="https://balatonrouting.hu/adatkezeles.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Balaton Routing">
+  <meta property="og:url" content="https://balatonrouting.hu/adatkezeles.html">
+  <meta property="og:title" content="Balatoni útvonaltervező adatkezelése – Balaton Routing">
+  <meta property="og:description" content="Milyen adatok keletkeznek a Balaton Routing balatoni vitorlás útvonaltervező használatakor, és kik kezelik őket.">
+  <meta property="og:locale" content="hu_HU">
+  <meta property="og:image" content="https://balatonrouting.hu/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Balatoni útvonaltervező adatkezelése – Balaton Routing">
+  <meta name="twitter:description" content="Milyen adatok keletkeznek a Balaton Routing balatoni vitorlás útvonaltervező használatakor, és kik kezelik őket.">
+  <meta name="twitter:image" content="https://balatonrouting.hu/og-image.png">
+  <meta name="twitter:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://balatonrouting.hu/adatkezeles.html#webpage",
+        "url": "https://balatonrouting.hu/adatkezeles.html",
+        "name": "Balatoni útvonaltervező adatkezelése – Balaton Routing",
+        "description": "Milyen adatok keletkeznek a Balaton Routing balatoni vitorlás útvonaltervező használatakor, és kik kezelik őket.",
+        "inLanguage": "hu",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://balatonrouting.hu/#website",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "about": {
+          "@type": "WebApplication",
+          "@id": "https://balatonrouting.hu/#app",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://balatonrouting.hu/og-image.png",
+          "width": 1200,
+          "height": 630
+        },
+        "breadcrumb": {
+          "@id": "https://balatonrouting.hu/adatkezeles.html#breadcrumb"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://balatonrouting.hu/adatkezeles.html#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Balaton Routing",
+            "item": "https://balatonrouting.hu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Adatkezelési tájékoztató",
+            "item": "https://balatonrouting.hu/adatkezeles.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; line-height: 1.55; }
     .header { background: #1e293b; padding: 10px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 10; }
     .header-logo { width: 36px; height: 36px; border-radius: 18%; flex-shrink: 0; display: block; }
     .header h1 { font-size: 1.05rem; font-weight: 600; line-height: 1.15; }
-    .header-sub { font-size: 0.72rem; color: #94a3b8; }
+    .header-sub { display: block; font-size: 0.72rem; color: #94a3b8; }
     .header-nb { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 400; color: #64748b; text-decoration: none; letter-spacing: 0.01em; line-height: 1.2; }
     .header-nb:hover { color: #94a3b8; text-decoration: underline; }
     .site-footer .impresszum { color: #64748b; font-size: 0.75rem; }
@@ -57,8 +127,7 @@
     <img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing">
     <div>
       <a class="back" href="./">← vissza a tervezőhöz</a>
-      <h1>Balaton Routing</h1>
-      <p class="header-sub">Adatkezelési tájékoztató</p>
+      <h1>Balaton Routing <span class="header-sub">Adatkezelés a vitorlás útvonaltervezőben</span></h1>
       <a class="header-nb" href="https://nbsailing.hu" target="_blank" rel="noopener">NB Sailing projekt</a>
     </div>
   </div>

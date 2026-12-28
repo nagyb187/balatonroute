@@ -603,7 +603,7 @@ const optionExpr = `(sel) => Array.from(document.getElementById(sel).options).ma
     elan: /Elan 310/.test(document.body.innerText) && !/Nautic 311/.test(document.body.innerText) && !/választó kulcsa/.test(document.body.innerText) && !/elan310/.test(document.body.innerText),
     aiolos: document.body.innerText.includes('Aiolos') && document.body.innerText.includes('Elan 295') && document.body.innerText.includes('HUN 295') && document.body.innerText.includes('ORC') && !/választó kulcsa/.test(document.body.innerText),
     svgs: document.querySelectorAll('svg').length,
-    back: !!document.querySelector('a[href="index.html"]'),
+    back: !!document.querySelector('a[href="./"]'),
     hasElan295: /Elan 295/.test(document.body.innerText),
     noStalker: !/Stalker/.test(document.body.innerText)
   })`);

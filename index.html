@@ -2,22 +2,99 @@
 <html lang="hu">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Balaton Routing">
   <meta name="theme-color" content="#0f172a">
-  <title>Balaton Routing – vitorlás útvonaltervező a Balatonra, élő széllel</title>
+  <title>Balaton Routing – időjárás-alapú vitorlás útvonaltervező</title>
   <link rel="icon" type="image/png" href="icon.png" sizes="512x512">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="description" content="Ingyenes vitorlás útvonaltervező (isochrone) a Balatonra: hajópolár, élő HungaroMet szélmérés és több időjárási modell előrejelzése alapján számolja a leggyorsabb útvonalat.">
+  <meta name="description" content="Ingyenes balatoni vitorlás útvonaltervező: a hajód polárja és a szél-előrejelzés alapján, izokron módszerrel számolja ki a leggyorsabb utat.">
   <link rel="canonical" href="https://balatonrouting.hu/">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Balaton Routing">
   <meta property="og:url" content="https://balatonrouting.hu/">
-  <meta property="og:title" content="Balaton Routing – vitorlás útvonaltervező a Balatonra">
-  <meta property="og:description" content="Leggyorsabb vitorlás útvonal a Balatonon hajópolár, élő szélmérés és szél-előrejelzés alapján.">
+  <meta property="og:title" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező">
+  <meta property="og:description" content="Ingyenes balatoni vitorlás útvonaltervező: a hajód polárja és a szél-előrejelzés alapján, izokron módszerrel számolja ki a leggyorsabb utat.">
   <meta property="og:locale" content="hu_HU">
+  <meta property="og:image" content="https://balatonrouting.hu/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező">
+  <meta name="twitter:description" content="Ingyenes balatoni vitorlás útvonaltervező: a hajód polárja és a szél-előrejelzés alapján, izokron módszerrel számolja ki a leggyorsabb utat.">
+  <meta name="twitter:image" content="https://balatonrouting.hu/og-image.png">
+  <meta name="twitter:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://balatonrouting.hu/#website",
+        "name": "Balaton Routing",
+        "url": "https://balatonrouting.hu/",
+        "inLanguage": "hu"
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://balatonrouting.hu/#webpage",
+        "url": "https://balatonrouting.hu/",
+        "name": "Balaton Routing – időjárás-alapú vitorlás útvonaltervező",
+        "description": "Ingyenes balatoni vitorlás útvonaltervező: a hajód polárja és a szél-előrejelzés alapján, izokron módszerrel számolja ki a leggyorsabb utat.",
+        "inLanguage": "hu",
+        "isPartOf": {
+          "@id": "https://balatonrouting.hu/#website"
+        },
+        "mainEntity": {
+          "@id": "https://balatonrouting.hu/#app"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://balatonrouting.hu/og-image.png",
+          "width": 1200,
+          "height": 630
+        }
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://balatonrouting.hu/#app",
+        "name": "Balaton Routing",
+        "url": "https://balatonrouting.hu/",
+        "description": "Ingyenes balatoni vitorlás útvonaltervező: a hajód polárja és a szél-előrejelzés alapján, izokron módszerrel számolja ki a leggyorsabb utat.",
+        "applicationCategory": "TravelApplication",
+        "operatingSystem": "Bármely modern webböngésző",
+        "browserRequirements": "JavaScriptet támogató webböngésző szükséges",
+        "inLanguage": "hu",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "HUF"
+        },
+        "image": "https://balatonrouting.hu/og-image.png",
+        "creator": {
+          "@type": "Person",
+          "name": "Nagy Benedek",
+          "url": "https://nbsailing.hu/"
+        },
+        "isPartOf": {
+          "@id": "https://balatonrouting.hu/#website"
+        },
+        "featureList": [
+          "Időjárás-alapú vitorlás útvonaltervezés a Balatonon",
+          "Izokron számítás hajópolárok alapján",
+          "Pályatervezés több bójával",
+          "Útvonal megosztása és GPX-letöltés"
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="vendor/leaflet/1.9.4/leaflet.css" />
   <link rel="stylesheet" href="feedback.css">
   <script src="vendor/leaflet/1.9.4/leaflet.js"></script>
@@ -28,7 +105,7 @@
     .header-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .header-logo { width: 36px; height: 36px; border-radius: 18%; flex-shrink: 0; display: block; }
     .header h1 { font-size: 1.05rem; font-weight: 600; line-height: 1.15; }
-    .header-sub { margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
+    .header-sub { display: block; margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
     .header-nb { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 400; color: #64748b; text-decoration: none; letter-spacing: 0.01em; line-height: 1.2; }
     .header-nb:hover { color: #94a3b8; text-decoration: underline; }
     .polar-hint { margin: 8px 0 0; font-size: 0.82rem; line-height: 1.4; color: #94a3b8; }
@@ -211,6 +288,18 @@
       color: #94a3b8;
     }
     .route-disclaimer[hidden] { display: none !important; }
+    .site-intro {
+      margin: 24px 0 0;
+      padding: 16px 4px 0;
+      border-top: 1px solid #334155;
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+    }
+    .site-intro h2 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; color: #e2e8f0; }
+    .site-intro p { margin: 0 0 8px; }
+    .site-intro a { color: #fbbf24; font-weight: 600; text-decoration: none; }
+    .site-intro a:hover { text-decoration: underline; }
     .site-footer {
       max-width: 980px;
       margin: 0 auto;
@@ -304,8 +393,7 @@
     <div class="header-brand">
       <img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing">
       <div>
-        <h1>Balaton Routing</h1>
-        <p class="header-sub">Útvonaltervező balatoni vitorlázóknak</p>
+        <h1>Balaton Routing <span class="header-sub">Időjárás-alapú vitorlás útvonaltervező</span></h1>
         <a class="header-nb" href="https://nbsailing.hu" target="_blank" rel="noopener">NB Sailing projekt</a>
       </div>
     </div>
@@ -519,6 +607,11 @@
         <div id="scrubBoats" class="status"></div>
       </div>
     </div>
+    <section class="site-intro" aria-labelledby="site-intro-title">
+      <h2 id="site-intro-title">Balatoni vitorlás útvonaltervezés az időjárás alapján</h2>
+      <p>A Balaton Routing ingyenes vitorlás útvonaltervező, amellyel a Balatonon két pont között, például Balatonfüred és Siófok vagy Balatonfüred és Keszthely között is megtervezheted az utadat. A hajód polárja és a választott széladatok alapján izokron módszerrel keresi a leggyorsabb útvonalat, miközben elkerüli a partot és a déli sekély sávot, a Tihanyi-szorosban pedig a hajózható úton vezet át. Széladatként használhatod a HungaroMet élő méréseit, a MEANDER nowcastot és az Open-Meteo előrejelzéseit, és több modell eredményét is összehasonlíthatod. Pálya módban a Kékszalag vagy a BYC Szóló versenypontjait is felveheted, a kész útvonalat pedig megoszthatod vagy letöltheted GPX-fájlként.</p>
+      <p><a href="howto.html">Tudj meg többet a számításról és a szélforrásokról →</a></p>
+    </section>
   </div>
   <footer class="site-footer">
     <p>A Balaton Routing ingyenes hobbiprojekt, csak adományokból működik. Az adomány nem jár plusz funkcióval vagy előnnyel.</p>

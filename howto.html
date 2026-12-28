@@ -4,16 +4,115 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f172a">
-  <title>Hogyan működik? – Balaton Routing</title>
+  <title>Balatoni vitorlás útvonal számítása – Balaton Routing</title>
   <link rel="icon" type="image/png" href="icon.png" sizes="512x512">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="canonical" href="https://balatonrouting.hu/howto.html">
-  <meta name="description" content="Hogyan számol a Balaton Routing: szélforrások, polár, izokron módszer, sekély sáv, megosztás és GPX – röviden, vitorlázóknak.">
   <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Balaton Routing">
   <meta property="og:url" content="https://balatonrouting.hu/howto.html">
-  <meta property="og:title" content="Hogyan működik? – Balaton Routing">
-  <meta property="og:description" content="Szélforrások, polár, izokron módszer, sekély sáv, megosztás és GPX – röviden, vitorlázóknak.">
+  <meta property="og:title" content="Balatoni vitorlás útvonal számítása – Balaton Routing">
+  <meta property="og:description" content="Így számolja ki a Balaton Routing a leggyorsabb vitorlás útvonalat a Balatonon: időjárási adatok, hajópolárok, izokron módszer, megosztás és GPX.">
   <meta property="og:locale" content="hu_HU">
+  <meta property="og:image" content="https://balatonrouting.hu/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Balatoni vitorlás útvonal számítása – Balaton Routing">
+  <meta name="twitter:description" content="Így számolja ki a Balaton Routing a leggyorsabb vitorlás útvonalat a Balatonon: időjárási adatok, hajópolárok, izokron módszer, megosztás és GPX.">
+  <meta name="twitter:image" content="https://balatonrouting.hu/og-image.png">
+  <meta name="twitter:image:alt" content="Balaton Routing – időjárás-alapú vitorlás útvonaltervező a Balatonra, a tó térképével">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://balatonrouting.hu/howto.html#webpage",
+        "url": "https://balatonrouting.hu/howto.html",
+        "name": "Balatoni vitorlás útvonal számítása – Balaton Routing",
+        "description": "Így számolja ki a Balaton Routing a leggyorsabb vitorlás útvonalat a Balatonon: időjárási adatok, hajópolárok, izokron módszer, megosztás és GPX.",
+        "inLanguage": "hu",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://balatonrouting.hu/#website",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "about": {
+          "@type": "WebApplication",
+          "@id": "https://balatonrouting.hu/#app",
+          "name": "Balaton Routing",
+          "url": "https://balatonrouting.hu/"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://balatonrouting.hu/og-image.png",
+          "width": 1200,
+          "height": 630
+        },
+        "breadcrumb": {
+          "@id": "https://balatonrouting.hu/howto.html#breadcrumb"
+        },
+        "mainEntity": {
+          "@id": "https://balatonrouting.hu/howto.html#howto"
+        }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://balatonrouting.hu/howto.html#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Balaton Routing",
+            "item": "https://balatonrouting.hu/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Hogyan működik?",
+            "item": "https://balatonrouting.hu/howto.html"
+          }
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "@id": "https://balatonrouting.hu/howto.html#howto",
+        "name": "Balatoni vitorlás útvonal tervezése a Balaton Routinggal",
+        "description": "Így számolja ki a Balaton Routing a leggyorsabb vitorlás útvonalat a Balatonon: időjárási adatok, hajópolárok, izokron módszer, megosztás és GPX.",
+        "inLanguage": "hu",
+        "image": "https://balatonrouting.hu/og-image.png",
+        "step": [
+          {
+            "@type": "HowToStep",
+            "position": 1,
+            "name": "Válaszd ki a hajót és az indulást",
+            "text": "Add meg a hajót, a kezdő- és a célpontot, valamint az indulás idejét. Több bójás útvonalhoz használd a Pálya módot.",
+            "url": "https://balatonrouting.hu/howto.html#palya"
+          },
+          {
+            "@type": "HowToStep",
+            "position": 2,
+            "name": "Válassz szélforrást",
+            "text": "Válassz élő HungaroMet-mérést, Open-Meteo előrejelzést vagy HungaroMet MEANDER nowcastot. Több előrejelzési modellt is kijelölhetsz, és mindegyikre külön útvonal készül.",
+            "url": "https://balatonrouting.hu/howto.html#szel"
+          },
+          {
+            "@type": "HowToStep",
+            "position": 3,
+            "name": "Nézd meg és mentsd el az útvonalat",
+            "text": "A tervező a hajó polárja alapján, izokron módszerrel keresi a leggyorsabb útvonalat. A kiszámolt útvonalat megoszthatod egy linken, vagy letöltheted GPX-fájlként.",
+            "url": "https://balatonrouting.hu/howto.html#megosztas"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <meta name="description" content="Így számolja ki a Balaton Routing a leggyorsabb vitorlás útvonalat a Balatonon: időjárási adatok, hajópolárok, izokron módszer, megosztás és GPX.">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
@@ -22,7 +121,7 @@
     .header-logo { width: 36px; height: 36px; border-radius: 18%; flex-shrink: 0; display: block; }
     .header h1 { font-size: 1.05rem; font-weight: 600; line-height: 1.15; }
     .header h1 a { color: inherit; text-decoration: none; }
-    .header-sub { margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
+    .header-sub { display: block; margin: 1px 0 0; font-size: 0.72rem; font-weight: 400; color: #94a3b8; line-height: 1.25; }
     .header-nb { display: block; margin-top: 3px; font-size: 0.62rem; font-weight: 400; color: #64748b; text-decoration: none; letter-spacing: 0.01em; line-height: 1.2; }
     .header-nb:hover { color: #94a3b8; text-decoration: underline; }
     .header-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; margin-left: auto; }
@@ -74,10 +173,9 @@
 <body>
   <div class="header">
     <div class="header-brand">
-      <a href="index.html"><img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing"></a>
+      <a href="./"><img class="header-logo" src="icon.png" width="36" height="36" alt="Balaton Routing"></a>
       <div>
-        <h1><a href="index.html">Balaton Routing</a></h1>
-        <p class="header-sub">Hogyan számol a tervező?</p>
+        <h1><a href="./">Balaton Routing</a> <span class="header-sub">Hogyan számol a tervező az időjárás alapján?</span></h1>
         <a class="header-nb" href="https://nbsailing.hu" target="_blank" rel="noopener">NB Sailing projekt</a>
       </div>
     </div>
@@ -89,7 +187,7 @@
     <article class="card">
       <p class="lead">A Balaton Routing egy ingyenes, tájékoztató hobbieszköz. Megadod a hajót, a kezdő- és a célpontot, az indulás idejét és a szélforrásokat — a tervező ezekből kiszámolja, merre érdemes menni, hogy a lehető leghamarabb odaérj. Nem helyettesíti a körültekintő hajózást, a saját ítélőképességet és a hivatalos viharjelzést.</p>
 
-      <h2>Honnan jön a szél?</h2>
+      <h2 id="szel">Honnan jön a szél?</h2>
       <p>Háromféle adatot használhatsz: élő mérést, Open-Meteo előrejelzést, és a HungaroMet MEANDER nowcastját (0–2 óra). Ezeket össze is lehet keverni; a módokat a <a href="#meander">MEANDER-szakasz</a> ismerteti.</p>
       <p><strong>Az élő mérés</strong> a HungaroMet (met.hu / odp.met.hu) balatoni állomásairól jön. A tervező a közeli állomások szélirányát és átlagsebességét a távolság négyzetével fordított arányban súlyozza: minél közelebb van egy állomás, annál jobban számít. A széllökéseket nem veszi figyelembe, csak az átlagszelet. Ez a mérés <strong>csak akkor használható, ha most indulsz</strong>. Későbbi indulásnál a tervező figyelmeztet, hogy a met.hu mérés nem vehető figyelembe.</p>
       <p><strong>Az előrejelzés</strong> az Open-Meteo modelljeiből jön. Több modellt is bejelölhetsz; a tervező mindegyikre külön útvonalat számol, nem vonja össze őket egyetlen „átlagszéllé”. A listában most ezek vannak:</p>
@@ -140,7 +238,7 @@
       </ul>
       <p>A két hajó polárja eltérő. Az Elan 310 táblája 6 és 20 csomó közötti szelekre, 52° és 150° közötti TWA-kra ad meg sebességet, és külön éles TWA-t (kb. 39–44°, szél függvényében). Az Aiolos a 2026-os ORC Club-bizonylat (006/26, 04890004NPW) szerint 4–24 csomóra van megadva, éles TWA-val és éles VMG-vel, valamint bőszeles TWA-val és bőszeles VMG-vel; a tervező ezt a 4–24 csomós táblát használja.</p>
       <p>10°-nál kisebb TWA-n — ez a holtszög — a hajó a modell szerint nem halad. 10° és az éles TWA között a sebesség úgy emelkedik, hogy a szél felé mutató VMG pontosan a bizonylat éles TWA-ján a legnagyobb, és ott a bizonylat éles VMG-jét adja. Éles menetben tehát a táblában megadott éles TWA-val és éles VMG-vel számol; más irányokban a tábla szögeivel.</p>
-      <p>Ha a hajód nincs a listában, <a href="index.html#visszajelzes">saját polárt is beküldhetsz</a>. Addig a két tábla közül a hozzád közelebb állóval tervezz, és kezeld becslésnek.</p>
+      <p>Ha a hajód nincs a listában, <a href="./#visszajelzes">saját polárt is beküldhetsz</a>. Addig a két tábla közül a hozzád közelebb állóval tervezz, és kezeld becslésnek.</p>
 
       <h3 id="aiolos-polar">Aiolos mintapolár – Elan 295 (HUN 295, ORC)</h3>
       <p>A tábla és az ábra a nyilvános <strong>ORC Club-bizonylatból</strong> való.</p>
@@ -318,7 +416,7 @@
       <h2>Mennyi ideig számol?</h2>
       <p>A tervező időhorizontja <strong>legfeljebb 36 óra</strong>, vagy rövidebb, ha az adott modell előrejelzése hamarabb véget ér. Az ICON-D2-t kb. 48 órára kéri le; jó szélben egy Balaton-kerülő jellemzően 15–25 óra, tehát a rövid távú modell is lefedheti a teljes kört. Hosszú, lassú futamon (például nagyon gyenge szélben, Keszthely–Almádi 1,5 csomó körül) a 36 óra kevés lehet: ha a hajó ennyi idő alatt nem ér célba, a tervező addig a pontig, ahol a legközelebb jutott a célhoz, ad részleges útvonalat, és jelzi a hátralévő távot. Ha több modellt jelölsz ki, mindegyikre külön útvonal készül a saját horizontjáig; a tervező egy útvonalon belül nem vált át automatikusan egy másik modellre.</p>
 
-      <h2>Kezdőpont, versenypontok, megosztás és GPX</h2>
+      <h2 id="megosztas">Kezdőpont, versenypontok, megosztás és GPX</h2>
       <p>A kezdőpontot a listából, a <strong>Jelenlegi pozíció</strong> gombbal vagy a térképre koppintva (vagy hosszan megnyomva) is beállíthatod. A <strong>Verseny</strong> listából a hivatalosan közölt pályajelek kerülnek a térképre és a Start/Cél listába; ahol a versenyutasítás nem ad GPS-t, ott a tervező ezt jelzi, és nem talál ki koordinátát. A saját, elnevezett pontok a böngészőben, helyben menthetők.</p>
       <p>Alapból a tervező egy szakaszt számol, A-ból B-be. Több bójás pályához válts a <strong>Pálya</strong> módra (lásd lent).</p>
       <p>A térkép alatti táblázatban a TWA (valódi szélszög) és az AWA (látszólagos szélszög) előjeles: negatív, ha bal felől jön a szél, pozitív, ha jobb felől.</p>
@@ -340,7 +438,7 @@
   </div>
   <footer class="site-footer">
     <p class="footer-links">
-      <a href="index.html">← Vissza a tervezőhöz</a>
+      <a href="./">← Vissza a tervezőhöz</a>
       ·
       <a href="fejlesztesek.html">Fejlesztések</a>
       ·
