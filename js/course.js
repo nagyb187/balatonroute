@@ -84,6 +84,7 @@
   }
 
   function fmtDur(min) {
+    min = Math.round(min);
     var h = Math.floor(min / 60), m = min - h * 60;
     return h + ' ó ' + m + ' p';
   }

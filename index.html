@@ -1637,12 +1637,13 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         if (arr[0] && arr[0].error) throw new Error(model + ': ' + (arr[0].reason || arr[0].error));
         arr.forEach((d, j) => {
           if (!d.hourly) return;
-          points.push({
+          const pt = trimForecastPoint({
             lat: g[j].lat, lon: g[j].lon,
             times: d.hourly.time.map(parseOmTime),
-            spd: d.hourly.wind_speed_10m,
-            dir: d.hourly.wind_direction_10m
+            spd: d.hourly.wind_speed_10m || [],
+            dir: d.hourly.wind_direction_10m || []
           });
+          if (pt) points.push(pt);
         });
         if (status) status.textContent = model + ': ' + points.length + '/' + grid.length + ' pont...';
       }
@@ -1699,22 +1700,59 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (bad.length) tell((ok.length ? 'Nem minden modell jött le:\n' : 'Egy modell sem jött le:\n') + bad.join('\n'));
     }
 
+    // A hiányzó előrejelzés nem szélcsend: csak a tényleges számérték érvényes (a valódi 0 is).
+    function validForecastSample(pt, i) {
+      return !!(pt && pt.times && pt.spd && pt.dir && Number.isFinite(pt.times[i]) &&
+        Number.isFinite(pt.spd[i]) && Number.isFinite(pt.dir[i]));
+    }
+
+    function trimForecastPoint(pt) {
+      let first = 0, last = pt.times.length - 1;
+      while (first <= last && !validForecastSample(pt, first)) first++;
+      while (last >= first && !validForecastSample(pt, last)) last--;
+      if (first > last) return null;
+      return Object.assign({}, pt, {
+        times: pt.times.slice(first, last + 1),
+        spd: pt.spd.slice(first, last + 1).map((v, k) => validForecastSample(pt, first + k) ? v : null),
+        dir: pt.dir.slice(first, last + 1).map((v, k) => validForecastSample(pt, first + k) ? v : null)
+      });
+    }
+
     function interpHourly(pt, tms) {
       const times = pt.times;
       if (!times || !times.length) return null;
       if (tms <= times[0]) {
+        if (!validForecastSample(pt, 0)) {
+          let first = 1;
+          while (first < times.length && !validForecastSample(pt, first)) first++;
+          if (first >= times.length) return null;
+          return { spd: pt.spd[first], dir: pt.dir[first], clamped: true, tUsed: times[first] };
+        }
         return { spd: pt.spd[0], dir: pt.dir[0], clamped: tms < times[0] - 120000, tUsed: times[0] };
       }
       if (tms > times[times.length - 1] + 60000) return null;
-      if (tms >= times[times.length - 1]) {
-        const i = times.length - 1;
-        return { spd: pt.spd[i], dir: pt.dir[i], clamped: false, tUsed: times[i] };
-      }
       let i = 0;
-      while (i < times.length - 1 && times[i + 1] < tms) i++;
-      const r = (tms - times[i]) / (times[i + 1] - times[i]);
-      const spd = pt.spd[i] + r * (pt.spd[i + 1] - pt.spd[i]);
-      const a = pt.dir[i] * Math.PI / 180, b = pt.dir[i + 1] * Math.PI / 180;
+      if (tms >= times[times.length - 1]) {
+        i = times.length - 1;
+        if (validForecastSample(pt, i)) return { spd: pt.spd[i], dir: pt.dir[i], clamped: false, tUsed: times[i] };
+      } else {
+        while (i < times.length - 1 && times[i + 1] < tms) i++;
+      }
+      let lo = i, hi = Math.min(i + 1, times.length - 1);
+      if (tms >= times[times.length - 1] || !validForecastSample(pt, lo) || !validForecastSample(pt, hi)) {
+        // Belső adathiány: a két szomszédos valós minta között interpolálunk.
+        // A végén hiányzó adatok helyett nem adunk vissza kitalált szelet.
+        lo = i;
+        while (lo >= 0 && !validForecastSample(pt, lo)) lo--;
+        hi = i;
+        while (hi < times.length && (!validForecastSample(pt, hi) || times[hi] < tms)) hi++;
+        if (hi >= times.length) return null;
+        if (times[hi] === tms) return { spd: pt.spd[hi], dir: pt.dir[hi], clamped: false, tUsed: tms };
+        if (lo < 0) return { spd: pt.spd[hi], dir: pt.dir[hi], clamped: true, tUsed: times[hi] };
+      }
+      const r = (tms - times[lo]) / (times[hi] - times[lo]);
+      const spd = pt.spd[lo] + r * (pt.spd[hi] - pt.spd[lo]);
+      const a = pt.dir[lo] * Math.PI / 180, b = pt.dir[hi] * Math.PI / 180;
       const x = (1 - r) * Math.cos(a) + r * Math.cos(b);
       const y = (1 - r) * Math.sin(a) + r * Math.sin(b);
       const dir = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
@@ -1725,18 +1763,23 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       if (!fc || !fc.points) return null;
       let t0 = Infinity, t1 = -Infinity;
       for (let i = 0; i < fc.points.length; i++) {
-        const times = fc.points[i].times;
+        const pt = fc.points[i];
+        const times = pt && pt.times;
         if (!times || !times.length) continue;
-        if (times[0] < t0) t0 = times[0];
-        if (times[times.length - 1] > t1) t1 = times[times.length - 1];
+        let first = 0, last = times.length - 1;
+        while (first <= last && !validForecastSample(pt, first)) first++;
+        while (last >= first && !validForecastSample(pt, last)) last--;
+        if (first > last) continue;
+        if (times[first] < t0) t0 = times[first];
+        if (times[last] > t1) t1 = times[last];
       }
       if (!isFinite(t0) || !isFinite(t1)) return null;
       return { from: t0, until: t1 };
     }
 
     function forecastUntil(fc) {
-      if (fc && fc.until) return fc.until;
       const c = coverageOf(fc);
+      if (fc && fc.until) return c ? Math.min(fc.until, c.until) : fc.until;
       return c ? c.until : null;
     }
 
@@ -2097,7 +2140,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       }
       const failTxt = customFailText != null
         ? customFailText
-        : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + (r.horizonH >= 1 ? (Math.round(r.horizonH) + ' ó') : (Math.max(0, Math.round(r.horizonH * 60)) + ' p')) + ' után)' : ''));
+        : ('nem ért be' + (r.distLeftNM ? ' (még ' + r.distLeftNM.toFixed(1) + ' NM, ' + (Math.round(r.horizonH * 60) >= 60 ? fmtDuration(r.horizonH) : (Math.max(0, Math.round(r.horizonH * 60)) + ' p')) + ' után)' : ''));
       return '<span class="goal-status fail" title="Nem ért be"><span class="goal-dot fail" aria-label="Nem ért be"></span><span>' + failTxt + '</span></span>';
     }
     function modelSummaryListHtml(rows, failTextFn) {
@@ -2229,14 +2272,34 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const axis = calcBearing(start.lat, start.lon, goal.lat, goal.lon);
       const all = [];
       visited.forEach(p => all.push(projectAlongCross(p, start, axis)));
-      const tmax = Math.max(maxT, 1);
-      for (let t = 0.5; t <= tmax + 0.01; t += 0.5) {
+      const short = maxT < 1;
+      const tmax = short ? maxT : Math.max(maxT, 1);
+      if (!(maxT > 0)) return;
+      const minutes = maxT * 60;
+      const shortStepMin = minutes <= 5 ? 1 : minutes <= 12 ? 2 : minutes <= 30 ? 5 : 10;
+      const stepH = short ? shortStepMin / 60 : 0.5;
+      const directKm = haversineKm(start.lat, start.lon, goal.lat, goal.lon);
+      for (let k = 1, t = stepH; short ? t <= maxT + 1e-9 : t <= tmax + 0.01; k++, t = k * stepH) {
         const reached = [];
         for (let i = 0; i < all.length; i++) {
-          if (all[i].t <= t + 0.04) reached.push(all[i]);
+          if (all[i].t <= t + (short ? 1e-9 : 0.04)) reached.push(all[i]);
+        }
+        if (short) {
+          // Rövid úton a keresési lépések között is legyen perces izokron.
+          visited.forEach(q => {
+            const prev = q.parent;
+            if (prev && prev.t < t && q.t > t) {
+              const f = (t - prev.t) / (q.t - prev.t);
+              reached.push(projectAlongCross({
+                lat: prev.lat + (q.lat - prev.lat) * f,
+                lon: prev.lon + (q.lon - prev.lon) * f,
+                t: t
+              }, start, axis));
+            }
+          });
         }
         if (reached.length < 4) continue;
-        const binW = 0.32;
+        const binW = short ? Math.min(0.32, Math.max(0.03, directKm / 12)) : 0.32;
         const bins = new Map();
         for (let i = 0; i < reached.length; i++) {
           const p = reached[i];
@@ -2247,7 +2310,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const pts = Array.from(bins.entries()).sort((a, b) => a[0] - b[0]).map(e => e[1]);
         if (pts.length < 2) continue;
         const hue = 52 - 52 * (t / tmax);
-        const isHour = Math.abs(t - Math.round(t)) < 0.05;
+        const isHour = !short && Math.abs(t - Math.round(t)) < 0.05;
         let ring = [pts[0]];
         const rings = [];
         for (let j = 1; j < pts.length; j++) {
@@ -2263,7 +2326,8 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
             weight: isHour ? 3.4 : 1.7,
             opacity: isHour ? 0.92 : 0.55
           }).addTo(map);
-          if (isHour) line.bindTooltip(Math.round(t) + ' óra', { sticky: true });
+          if (short) line.bindTooltip(Math.round(t * 60) + ' perc', { sticky: true });
+          else if (isHour) line.bindTooltip(Math.round(t) + ' óra', { sticky: true });
           isoLayers.push(line);
         });
       }
@@ -2551,6 +2615,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       return haversineNM(timed[j-1].lat, timed[j-1].lon, timed[j].lat, timed[j].lon) / (timed[j].t - timed[j-1].t);
     }
 
+    function fmtDuration(hours) {
+      const tot = Math.round(hours * 60);
+      const h = Math.floor(tot / 60);
+      return h + ' ó ' + (tot - h * 60) + ' p';
+    }
+
     function fmtHM(hours) {
       // egész percre kerekítve, hogy ne legyen "4:60"
       const tot = Math.round(hours * 60);
@@ -2819,14 +2889,12 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const startMs = window._routeStartMs;
         const clamped = !!(until && (startMs > until - 60000 || (w0 && w0.clamped)));
         drawRouteBySource(res.path, res.windSegments, job, one).forEach(function (line) { routeLines.push(line); });
-        const h = Math.floor(res.totalTime);
-        const m = Math.round((res.totalTime - h) * 60);
         rows.push({
           label: job.label,
           color: job.color,
           nm: res.totalNM,
           t: res.totalTime,
-          eta: h + ' ó ' + m + ' p',
+          eta: fmtDuration(res.totalTime),
           ok: res.ok,
           distLeftNM: res.distLeftNM || 0,
           horizonH: res.horizonH || 0,
@@ -3190,6 +3258,103 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       return [a, b];
     }
 
+    // A megosztási formátum változatlan: ugyanazon az 5 m-es rácson választunk,
+    // de ha a legközelebbi rácspont vagy szakasz partot érint, közeli vízi rácspontot keresünk.
+    function safeShareGrid(path) {
+      const n = path.length;
+      const lat0 = path[0][0], lon0 = path[0][1];
+      const mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+      const dLat0 = Math.round(lat0 * 1e6) / 1e6;
+      const dLon0 = Math.round(lon0 * 1e6) / 1e6;
+      const dLonScale = 111320 * Math.cos(dLat0 * Math.PI / 180);
+      const decode = (g, i) => i === 0 ? { lat: dLat0, lon: dLon0 } : {
+        lat: dLat0 + g[1] * SHARE_GRID_M / M_PER_DEG_LAT,
+        lon: dLon0 + g[0] * SHARE_GRID_M / dLonScale
+      };
+      const base = path.map((p, i) => i === 0 ? [0, 0] : [
+        Math.round((p[1] - lon0) * mPerDegLon / SHARE_GRID_M),
+        Math.round((p[0] - lat0) * M_PER_DEG_LAT / SHARE_GRID_M)
+      ]);
+      const safe = (g, i, prev) => {
+        const p = decode(g, i);
+        return onWater(p.lat, p.lon) && (i === 0 || segmentOnWater(prev, p));
+      };
+
+      // Gyors út: ha minden alapértelmezett kerekítés biztonságos, a kódolás változatlan.
+      let allSafe = true;
+      for (let i = 0; i < n; i++) {
+        if (!safe(base[i], i, i ? decode(base[i - 1], i - 1) : null)) { allSafe = false; break; }
+      }
+      if (allSafe) return base;
+
+      const cache = new Map();
+      function candidates(i) {
+        if (cache.has(i)) return cache.get(i);
+        const list = [];
+        const radius = i === 0 ? 0 : 4;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            const g = [base[i][0] + dx, base[i][1] + dy];
+            const p = decode(g, i);
+            if (!onWater(p.lat, p.lon)) continue;
+            const dist = haversineKm(path[i][0], path[i][1], p.lat, p.lon) * 1000;
+            let penalty = dist;
+            if (i + 1 < n && !segmentOnWater(p, { lat: path[i + 1][0], lon: path[i + 1][1] })) penalty += 100;
+            list.push({ g, p, penalty });
+          }
+        }
+        list.sort((a, b) => a.penalty - b.penalty);
+        cache.set(i, list);
+        return list;
+      }
+
+      // Korlátozott visszalépés, ha egy választott rácspontból nem folytatható biztonságosan az út.
+      const chosen = new Array(n);
+      let budget = 2000;
+      function search(i) {
+        if (i >= n) return true;
+        const prev = i ? decode(chosen[i - 1], i - 1) : null;
+        if (safe(base[i], i, prev)) {
+          const p = decode(base[i], i);
+          const nextOk = i + 1 >= n || segmentOnWater(p, { lat: path[i + 1][0], lon: path[i + 1][1] });
+          if (nextOk) {
+            chosen[i] = base[i];
+            if (search(i + 1)) return true;
+          }
+        }
+        for (const c of candidates(i)) {
+          if (--budget < 0) return false;
+          if (i > 0 && !segmentOnWater(prev, c.p)) continue;
+          chosen[i] = c.g;
+          if (search(i + 1)) return true;
+        }
+        return false;
+      }
+      // Iteratív, mohó előrehaladás: csak hiba esetén próbálunk alternatívákat.
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const prev = i ? decode(out[i - 1], i - 1) : null;
+        if (safe(base[i], i, prev)) {
+          const p = decode(base[i], i);
+          if (i + 1 >= n || segmentOnWater(p, { lat: path[i + 1][0], lon: path[i + 1][1] })) {
+            out.push(base[i]);
+            continue;
+          }
+        }
+        let found = null;
+        for (const c of candidates(i)) {
+          if (i === 0 || segmentOnWater(prev, c.p)) { found = c.g; break; }
+        }
+        if (!found) {
+          // Teljes visszalépéses keresés a nehezebb esetekre.
+          if (search(0)) return chosen;
+          return base;
+        }
+        out.push(found);
+      }
+      return out;
+    }
+
     function packRouteBytes(path, meta) {
       const m = meta || {};
       const w = new ByteWriter();
@@ -3212,11 +3377,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       const lat0 = path[0][0], lon0 = path[0][1];
       w.i32(Math.round(lat0 * 1e6));
       w.i32(Math.round(lon0 * 1e6));
-      const mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+      const grid = safeShareGrid(path);
       let px = 0, py = 0;
       for (let i = 1; i < n; i++) {
-        const y = Math.round((path[i][0] - lat0) * M_PER_DEG_LAT / SHARE_GRID_M);
-        const x = Math.round((path[i][1] - lon0) * mPerDegLon / SHARE_GRID_M);
+        const x = grid[i][0], y = grid[i][1];
         w.varint(zig(x - px));
         w.varint(zig(y - py));
         px = x; py = y;
@@ -3239,7 +3403,11 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       let eps = SHARE_GRID_M;
       let best = null;
       let legMeta = meta;
+      let previousToken = null;
       for (let attempt = 0; attempt < 10; attempt++) {
+        // Az egyszerűsítés ne vágjon át partot vagy tiltott sekély vizet.
+        if (previousToken && pts.some((p, i) => i > 0 && !segmentOnWater(
+          { lat: pts[i - 1][0], lon: pts[i - 1][1] }, { lat: p[0], lon: p[1] }))) return previousToken;
         const raw = packRouteBytes(pts, legMeta);
         const z = await deflateBytes(raw);
         let packed = raw;
@@ -3252,6 +3420,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         }
         const token = base64urlEncode(packed);
         if (!best || token.length < best.length) best = token;
+        previousToken = token;
         if (token.length <= SHARE_R_MAX || pts.length <= 3 || eps > 120) return token;
         eps = Math.round(eps * 1.6);
         if (meta && meta.legs && meta.legs.length) {
@@ -3331,12 +3500,10 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
       } else {
         timed = timeAlongPath(path, durationH);
       }
-      const h = Math.floor(durationH);
-      const min = Math.round((durationH - h) * 60);
       return {
         legs,
         path, timed, nm, t: durationH, durationH,
-        eta: h + ' ó ' + min + ' p',
+        eta: fmtDuration(durationH),
         ok: !!(flags & 1),
         label: label || 'Megosztott útvonal',
         run, computedAt,

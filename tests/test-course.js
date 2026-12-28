@@ -5,7 +5,7 @@
 //
 // A) Node: a pálya linkformátuma (pts), a szakaszidők kerekítése, átrendezés.
 // B) Chrome (valódi index.html, szintetikus, determinisztikus szél és rögzített idő):
-//    - A→B regresszió: ugyanaz az eredmény, megosztási link és GPX, mint a BASE_REF (alap: f2cc81e) main-en
+//    - A→B regresszió: ugyanaz az eredmény, megosztási link és GPX, mint a BASE_REF (alap: 9ac14b4) main-en
 //    - régi link (új paraméterek nélkül) A→B módban nyílik
 //    - Pálya: felvétel, átrendezés, törlés; 3 szakaszos számítás; a szakaszidők összege = összidő,
 //      minden szakasz indulása = az előző érkezése; a 2. szakasz tényleg a későbbi időpont szelével számol
@@ -19,7 +19,7 @@ const http = require('http');
 const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const BASE_REF = process.argv[2] || 'f2cc81e';
+const BASE_REF = process.argv[2] || '9ac14b4';
 const NOW = Date.parse('2026-12-09T09:00:00.000Z');
 
 let passed = 0, failed = 0;

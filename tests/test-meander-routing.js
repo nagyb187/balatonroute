@@ -3,8 +3,8 @@
 //
 //   node tests/test-meander-routing.js                 futtatás (egységtesztek + headless Chrome)
 //   node tests/test-meander-routing.js --update-golden [REF]
-//                                                      az arany-fixture újragenerálása a REF (alap: 88ca385,
-//                                                      a MEANDER előtti main) index.html-jéből
+//                                                      az arany-fixture újragenerálása a REF (alap: 9ac14b4,
+//                                                      a korábbi main) index.html-jéből
 //
 // A) Node egységtesztek: composeMeanderWind / meanderCoverage (tartalék, elavult, folytonosság).
 // B) Chrome (valódi index.html): regresszió a MEANDER nélküli main ellen rögzített útvonalakon
@@ -19,7 +19,7 @@ const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const GOLDEN = path.join(__dirname, 'fixtures', 'meander-routing-golden.json');
-const BASE_REF_DEFAULT = '88ca385'; // a MEANDER-integráció előtti main
+const BASE_REF_DEFAULT = '9ac14b4'; // a korábbi main
 const REAL_JSON = process.env.MEANDER_JSON || '/workspace/br-meander/dev-out/meander-real.json';
 const MIN = 60000;
 const NOW = Date.parse('2026-12-02T10:40:00.000Z'); // a futás (10:00Z) 40 perces
