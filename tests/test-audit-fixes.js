@@ -308,6 +308,44 @@ const BROWSER_TESTS = `async () => {
   await A.ab('Siofok','Fonyod',{ dir: 315 });
   const longLabels = isoLayers.map(l => l.getTooltip() ? l.getTooltip().getContent() : '').filter(Boolean);
   check('Hosszabb út: megmaradnak az órás izokronok', longLabels.includes('1 óra'), longLabels);
+  // 6. Az izokronok nem kötnek össze pontokat szárazföldön vagy tiltott zónán keresztül.
+  function isoCheck() {
+    let segments = 0;
+    const bad = [];
+    isoLayers.forEach(l => {
+      const ll = l.getLatLngs();
+      for (let i = 1; i < ll.length; i++) {
+        segments++;
+        const a = { lat: ll[i - 1].lat, lon: ll[i - 1].lng };
+        const b = { lat: ll[i].lat, lon: ll[i].lng };
+        if (!segmentOnWater(a, b)) bad.push([[a.lat, a.lon], [b.lat, b.lon]]);
+      }
+    });
+    return { segments, bad };
+  }
+
+  {
+    A.setup({ dir: 172, spd: 8, h: 1 });
+    const fc = forecasts.icon_d2;
+    fc.model = 'icon_eu';
+    forecasts = { icon_eu: fc };
+    document.querySelectorAll('input[name="fcModel"]').forEach(i => { i.checked = i.value === 'icon_eu'; });
+    BalatonCourse.setMode('ab');
+    document.getElementById('startSelect').value = 'fured'; applyStartPosition();
+    document.getElementById('targetSelect').value = 'szolo_keszthely'; onTargetChange();
+    await planFullRoute();
+    const c = isoCheck();
+    check('Szóló Keszthely, ICON-EU 1 óra: minden izokron-szakasz vízen marad',
+      c.segments > 0 && c.bad.length === 0 && timedRoutes[0] && !timedRoutes[0].ok, c);
+  }
+
+  for (const [f, t, dir] of [['Fured','Revfulop',270],['Siofok','Fonyod',315],['Keszthely','Kenese',45]]) {
+    A.setup({ dir, spd: 12 });
+    isochroneRoute(A.pt(f), A.pt(t), polars.elan310, true);
+    const c = isoCheck();
+    check('Izokronok vízen maradnak: ' + f + ' → ' + t, c.segments > 0 && c.bad.length === 0, c);
+  }
+
   return results;
 }`;
 

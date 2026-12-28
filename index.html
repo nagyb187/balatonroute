@@ -2315,7 +2315,7 @@ const balatonPolygon = [[46.72568, 17.24369], [46.7256, 17.24619], [46.7282, 17.
         const rings = [];
         for (let j = 1; j < pts.length; j++) {
           const d = haversineKm(pts[j - 1].lat, pts[j - 1].lon, pts[j].lat, pts[j].lon);
-          if (d > 3.2) { rings.push(ring); ring = []; }
+          if (d > 3.2 || !segmentOnWater(pts[j - 1], pts[j])) { rings.push(ring); ring = []; }
           ring.push(pts[j]);
         }
         rings.push(ring);
