@@ -38,7 +38,24 @@ function parseNum(raw, sep) {
   return { value: Number(s) };
 }
 
+// Megjelenítéshez (hiba- és figyelmeztető üzenetek): 2 tizedesre kerekít.
 const fmt = (n) => String(Math.round(n * 100) / 100);
+
+// A normalizált CSV-be írt szám: a beolvasott érték pontosan, kerekítés nélkül.
+// (A #2 hiba oka az volt, hogy a 2 tizedesre kerekítés a közeli tengelyértékeket,
+// pl. 6 és 6.004 kt, azonossá tette, így a saját kimenetét már nem fogadta el.)
+// A legrövidebb, oda-vissza pontos alakot írja; az 1e-7-féle exponenciális
+// alakot a beolvasó nem fogadná el, ezért azt tizedes alakra bontja.
+const fmtCsv = (n) => {
+  const s = String(n);
+  const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
+  if (!m) return s;
+  const sign = m[1], digits = m[2] + (m[3] || ''), exp = Number(m[4]);
+  const point = m[2].length + exp;
+  if (point <= 0) return sign + '0.' + '0'.repeat(-point) + digits;
+  if (point >= digits.length) return sign + digits + '0'.repeat(point - digits.length);
+  return sign + digits.slice(0, point) + '.' + digits.slice(point);
+};
 
 /**
  * Feldolgozza és ellenőrzi a polár CSV-t.
@@ -162,8 +179,8 @@ export function parsePolarCsv(text) {
   out.speeds = speeds;
   out.ok = errors.length === 0;
   if (out.ok) {
-    const rows = [['TWA\\TWS', ...tws.map(fmt)].join(',')];
-    for (let r = 0; r < twa.length; r++) rows.push([fmt(twa[r]), ...speeds[r].map((v) => (v === null ? '' : fmt(v)))].join(','));
+    const rows = [['TWA\\TWS', ...tws.map(fmtCsv)].join(',')];
+    for (let r = 0; r < twa.length; r++) rows.push([fmtCsv(twa[r]), ...speeds[r].map((v) => (v === null ? '' : fmtCsv(v)))].join(','));
     out.normalized = rows.join('\n');
   }
   return out;
